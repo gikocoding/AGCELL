@@ -8,7 +8,7 @@ import StatusBadge from '../components/ui/StatusBadge.jsx';
 import { AppContext } from '../context/AppContext.jsx';
 
 export default function FinancePage() {
-  const { dark, db, financeSubTab, setFinanceSubTab, simMargin, setSimMargin, simInstallment, setSimInstallment, simCoreEnabled, setSimCoreEnabled, txForm, setTxForm, notify, updateDb, isSuperAdmin, metrics, card, subText, inputCls, handleToggleInstallmentPaid, handleSaveProfitSplit } = useContext(AppContext);
+  const { dark, db, financeSubTab, setFinanceSubTab, simMargin, setSimMargin, simInstallment, setSimInstallment, simCoreEnabled, setSimCoreEnabled, txForm, setTxForm, isSuperAdmin, metrics, card, subText, inputCls, handleToggleInstallmentPaid, handleSaveProfitSplit, handleCreateCashTx } = useContext(AppContext);
   return (
     <div className="space-y-4">
       <div className="flex gap-2">
@@ -27,12 +27,7 @@ export default function FinancePage() {
             ))}
           </div>
           {isSuperAdmin && (
-            <form onSubmit={e => {
-              e.preventDefault(); if (txForm.amount <= 0) return;
-              const d = txForm.type === 'IN' ? txForm.amount : -txForm.amount;
-              updateDb(p => ({ ...p, cash_accounts: p.cash_accounts.map(a => a.id === txForm.account_id ? { ...a, balance: a.balance + d } : a), cash_transactions: [{ id: 'tx_' + Date.now(), date: new Date().toISOString(), ...txForm }, ...p.cash_transactions] }));
-              setTxForm({ type: 'IN', account_id: 'acc_bca', category: 'Operasional', amount: 0, note: '' }); notify('Kas diperbarui.');
-            }} className={`p-4 rounded-2xl ${card} grid grid-cols-1 sm:grid-cols-5 gap-2`}>
+            <form onSubmit={handleCreateCashTx} className={`p-4 rounded-2xl ${card} grid grid-cols-1 sm:grid-cols-5 gap-2`}>
               <select value={txForm.type} onChange={e => setTxForm(f => ({ ...f, type: e.target.value }))} className={`px-3 py-2 rounded-xl text-xs ${inputCls}`}><option value="IN">IN</option><option value="OUT">OUT</option></select>
               <select value={txForm.account_id} onChange={e => setTxForm(f => ({ ...f, account_id: e.target.value }))} className={`px-3 py-2 rounded-xl text-xs ${inputCls}`}>{db.cash_accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
               <RupiahInput value={txForm.amount} onChange={v => setTxForm(f => ({ ...f, amount: v }))} dark={dark} className={inputCls} />

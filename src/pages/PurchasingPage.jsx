@@ -1,11 +1,11 @@
 import { useContext } from 'react';
-import { Edit3, Plus, Trash2 } from 'lucide-react';
+import { Edit3, Plus, Trash2, Eye } from 'lucide-react';
 import { formatDate, formatRp } from '../lib/format.js';
 import StatusBadge from '../components/ui/StatusBadge.jsx';
 import { AppContext } from '../context/AppContext.jsx';
 
 export default function PurchasingPage() {
-  const { dark, db, setPurchaseModal, card, subText, handleDeletePurchase } = useContext(AppContext);
+  const { dark, db, setPurchaseModal, setPurchaseDetailModal, card, subText, handleDeletePurchase } = useContext(AppContext);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -35,6 +35,7 @@ export default function PurchasingPage() {
                   <td className="p-3 opacity-75 max-w-[220px] truncate" title={p.note}>{p.note || '-'}</td>
                   <td className="p-3">
                     <div className="flex items-center gap-1.5">
+                      <button onClick={() => setPurchaseDetailModal({ purchase: p })} className="p-2 rounded-lg hover:bg-white/10 text-emerald-400" title="Detail & Manage Units"><Eye size={14} /></button>
                       <button onClick={() => setPurchaseModal({ item: p })} className="p-2 rounded-lg hover:bg-white/10 text-sky-400" title="Edit PO"><Edit3 size={14} /></button>
                       <button onClick={() => handleDeletePurchase(p)} className="p-2 rounded-lg hover:bg-white/10 text-red-400" title="Hapus PO"><Trash2 size={14} /></button>
                     </div>

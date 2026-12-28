@@ -7,12 +7,27 @@ import {
   OFFICIAL_CATEGORIES, SESSION_KEY, THEME_KEY,
 } from './constants/index.js';
 import { buildSeedDatabase } from './data/seedDatabase.js';
-import { sha256Hex } from './lib/crypto.js';
-import { addDaysIso, formatRp } from './lib/format.js';
+import { formatRp } from './lib/format.js';
 import { analyzeImeiLuhn } from './lib/imei.js';
 import { DEFAULT_PROFIT_SPLIT, normalizeProfitSplit } from './lib/profitSplit.js';
 import { isCoreTeamUser, isRegularSellerUser, isSimLockedStatus, requiresSimAndActivation } from './lib/unitRules.js';
 import { apiService } from './services/apiService.js';
+import { authAPI, unitsAPI, salesAPI, masterAPI, cashAPI, purchasesAPI } from './services/api.js';
+import { adaptBackendUser } from './lib/userMapper.js';
+import {
+  unitFromBackend,
+  unitToBackendPayload,
+  saleFromBackend,
+  cashAccountFromBackend,
+  cashTransactionFromBackend,
+  userFromBackend,
+  userToBackendPayload,
+  supplierFromBackend,
+  customerFromBackend,
+  purchaseFromBackend,
+  getApiErrorMessage,
+  VISIBILITY_LABEL_TO_ENUM,
+} from './lib/backendAdapters.js';
 import { AppContext } from './context/AppContext.jsx';
 import CustomScrollbarStyles from './components/ui/CustomScrollbarStyles.jsx';
 import Sidebar from './components/layout/Sidebar.jsx';
@@ -32,6 +47,7 @@ import UnitDetailModal from './components/modals/UnitDetailModal.jsx';
 import UnitFormModal from './components/modals/UnitFormModal.jsx';
 import MasterEntityModal from './components/modals/MasterEntityModal.jsx';
 import PurchaseFormModal from './components/modals/PurchaseFormModal.jsx';
+import PurchaseDetailModal from './components/modals/PurchaseDetailModal.jsx';
 
 export default function App() {
   const [dark, setDark] = useState(() => {
@@ -89,6 +105,7 @@ export default function App() {
   // Master Data & Purchasing modals
   const [masterModal, setMasterModal] = useState(null); // { type, item }
   const [purchaseModal, setPurchaseModal] = useState(null); // { item }
+  const [purchaseDetailModal, setPurchaseDetailModal] = useState(null); // { purchase }
 
   const notify = useCallback((msg, type = 'success') => {
     setToast({ msg, type, id: Date.now() });
@@ -113,6 +130,18 @@ export default function App() {
       try { localStorage.setItem(DB_KEY, JSON.stringify(loaded)); } catch {}
       try {
         const s = localStorage.getItem(SESSION_KEY);
+        const hasToken = !!localStorage.getItem('access_token');
+        if (hasToken) {
+          try {
+            const me = await authAPI.me();
+            const mapped = adaptBackendUser(me, loaded.users);
+            if (mapped && alive) {
+              setUser(mapped);
+              setActiveTab(mapped.role === 'seller' ? 'stock' : 'dashboard');
+              return;
+            }
+          } catch {}
+        }
         if (s) {
           const found = loaded.users.find(u => u.id === JSON.parse(s).id && u.active);
           if (found) { setUser(found); setActiveTab(found.role === 'seller' ? 'stock' : 'dashboard'); }
@@ -137,6 +166,51 @@ export default function App() {
   const isCoreTeam = isCoreTeamUser(user);
   const isRegularSeller = isRegularSellerUser(user);
   const perms = db?.permissions || DEFAULT_PERMISSIONS;
+
+  const loadBackendData = useCallback(async (role) => {
+    const elevated = role === 'super_admin' || role === 'admin';
+    const [unitsRes, salesRes, usersRes, suppliersRes, customersRes, purchasesRes, accountsRes, txRes] = await Promise.all([
+      unitsAPI.getAll({ limit: 100, ...(elevated ? { includeDeleted: true } : {}) }),
+      salesAPI.getAll({ limit: 100 }),
+      elevated ? masterAPI.users.getAll().catch(() => null) : Promise.resolve(null),
+      elevated ? masterAPI.suppliers.getAll().catch(() => null) : Promise.resolve(null),
+      masterAPI.customers.getAll().catch(() => null),
+      elevated ? purchasesAPI.getAll({ limit: 100 }).catch(() => null) : Promise.resolve(null),
+      elevated ? cashAPI.getAccounts().catch(() => null) : Promise.resolve(null),
+      elevated ? cashAPI.getTransactions({ limit: 100 }).catch(() => null) : Promise.resolve(null),
+    ]);
+    const units = (unitsRes.items || []).map(unitFromBackend);
+    const sales = (salesRes.items || []).map(saleFromBackend);
+    const users = Array.isArray(usersRes) ? usersRes.map(userFromBackend) : null;
+    const suppliers = Array.isArray(suppliersRes) ? suppliersRes.map(supplierFromBackend) : null;
+    const customers = Array.isArray(customersRes) ? customersRes.map(customerFromBackend) : null;
+    const purchases = purchasesRes && Array.isArray(purchasesRes.items)
+      ? purchasesRes.items.map(purchaseFromBackend)
+      : null;
+    const accounts = Array.isArray(accountsRes) ? accountsRes.map(cashAccountFromBackend) : null;
+    const transactions = txRes && Array.isArray(txRes.items)
+      ? txRes.items.map(cashTransactionFromBackend)
+      : null;
+    updateDb(prev => ({
+      ...prev,
+      iphone_units: units,
+      sales,
+      isDemoMode: false,
+      ...(users ? { users } : {}),
+      ...(suppliers ? { suppliers } : {}),
+      ...(customers ? { customers, _backend_customers: true } : {}),
+      ...(purchases ? { purchases } : {}),
+      ...(accounts ? { cash_accounts: accounts } : {}),
+      ...(transactions ? { cash_transactions: transactions } : {}),
+    }));
+  }, [updateDb]);
+
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    loadBackendData(user.role).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
 
   const addAudit = useCallback((action, detail) => {
     updateDb(prev => ({
@@ -198,8 +272,12 @@ export default function App() {
     const revenue = verifiedSales.reduce((s, x) => s + x.official_setor, 0);
     const hpp = verifiedSales.reduce((s, x) => s + x.capital_cost, 0);
     const margin = revenue - hpp;
-    const coreMargin = verifiedSales.filter(s => db.users.find(u => u.id === s.seller_id)?.seller_group === 'Core Team').reduce((s, x) => s + x.toko_margin, 0);
-    const regMargin = verifiedSales.filter(s => db.users.find(u => u.id === s.seller_id)?.seller_group === 'Regular Seller').reduce((s, x) => s + x.toko_margin, 0);
+    const sellerGroupOf = (sale) => (
+      db.users.find(u => u.id === sale.seller_id)
+      || db.users.find(u => u.name === sale.seller_name)
+    )?.seller_group;
+    const coreMargin = verifiedSales.filter(s => sellerGroupOf(s) === 'Core Team').reduce((s, x) => s + x.toko_margin, 0);
+    const regMargin = verifiedSales.filter(s => sellerGroupOf(s) === 'Regular Seller').reduce((s, x) => s + x.toko_margin, 0);
     return {
       totalUnits: liveUnits.length,
       available: liveUnits.filter(u => u.status === 'AVAILABLE').length,
@@ -217,9 +295,9 @@ export default function App() {
   const sellerStats = useMemo(() => {
     if (!db) return [];
     return db.users.filter(u => u.role === 'seller').map(u => {
-      const my = db.sales.filter(s => s.seller_id === u.id && s.status === 'VERIFIED');
-      const margin = my.reduce((s, x) => s + x.toko_margin, 0);
-      const spread = my.reduce((s, x) => s + x.seller_spread, 0);
+      const my = db.sales.filter(s => s.status === 'VERIFIED' && (s.seller_id === u.id || s.seller_name === u.name));
+      const margin = my.reduce((s, x) => s + (Number(x.toko_margin) || 0), 0);
+      const spread = my.reduce((s, x) => s + (Number(x.seller_spread) || 0), 0);
       return { ...u, unitCount: my.length, margin, spread, pct: u.target_margin > 0 ? Math.round((margin / u.target_margin) * 100) : 0 };
     }).sort((a, b) => b.margin - a.margin);
   }, [db]);
@@ -255,19 +333,42 @@ export default function App() {
   const handleLogin = async (e) => {
     e.preventDefault(); setLoginErr('');
     if (!db) return;
-    const hash = await sha256Hex(loginPass);
-    const found = db.users.find(u => u.username.toLowerCase() === loginUser.trim().toLowerCase() && u.passwordHash === hash);
-    if (!found) return setLoginErr('Username atau password salah.');
-    if (!found.active) return setLoginErr('Akun dinonaktifkan.');
-    setUser(found);
-    try { localStorage.setItem(SESSION_KEY, JSON.stringify({ id: found.id })); } catch {}
-    setActiveTab(found.role === 'seller' ? 'stock' : 'dashboard');
-    notify(`Selamat datang, ${found.name}!`);
+    try {
+      const { user: backendUser } = await authAPI.login(loginUser.trim(), loginPass);
+      const mapped = adaptBackendUser(backendUser, db.users);
+      if (!mapped) return setLoginErr('Gagal memetakan user.');
+      setUser(mapped);
+      try { localStorage.setItem(SESSION_KEY, JSON.stringify({ id: mapped.id })); } catch {}
+      setActiveTab(mapped.role === 'seller' ? 'stock' : 'dashboard');
+      notify(`Selamat datang, ${mapped.name}!`);
+    } catch (err) {
+      const status = err?.response?.status;
+      const errorBody = err?.response?.data?.error;
+      const msg = errorBody?.message;
+      const details = errorBody?.details;
+      if (status === 401) {
+        setLoginErr('Username atau password salah.');
+      } else if (status === 403) {
+        setLoginErr(
+          Array.isArray(details) ? details.join(', ') : msg || 'Akun dinonaktifkan atau tidak punya akses.',
+        );
+      } else if (!err?.response) {
+        setLoginErr('Tidak dapat terhubung ke server. Pastikan backend berjalan.');
+      } else {
+        setLoginErr(
+          Array.isArray(details) ? details.join(', ') : msg || 'Login gagal.',
+        );
+      }
+    }
   };
 
-  const handleLogout = () => { setUser(null); try { localStorage.removeItem(SESSION_KEY); } catch {} };
+  const handleLogout = async () => {
+    setUser(null);
+    try { localStorage.removeItem(SESSION_KEY); } catch {}
+    try { await authAPI.logout(); } catch {}
+  };
 
-  const handlePosSubmit = (e) => {
+  const handlePosSubmit = async (e) => {
     e.preventDefault();
     const rawUnit = db.iphone_units.find(u => u.id === posUnitId);
     const check = apiService.assertCanSellUnit(user, rawUnit, perms);
@@ -276,186 +377,273 @@ export default function App() {
     if (isSeller && price < rawUnit.minimum_price) {
       return notify(`Harga di bawah minimum (${formatRp(rawUnit.minimum_price)}).`, 'error');
     }
-    const nowIso = new Date().toISOString();
-    const saleObj = {
-      id: 'sale_' + Date.now(), invoice: `INV-2026-${String(db.sales.length + 1).padStart(3, '0')}`,
-      unit_id: rawUnit.id, model: rawUnit.model, color: rawUnit.color, storage: rawUnit.storage,
-      category: rawUnit.category, imei_1: rawUnit.imei_1, seller_id: user.id, seller_name: user.name,
-      customer_id: posCustId || null, capital_cost: rawUnit.capital_cost, official_setor: rawUnit.official_setor,
-      actual_selling_price: price, toko_margin: rawUnit.official_setor - rawUnit.capital_cost,
-      seller_spread: price - rawUnit.official_setor - Number(posExtraCost || 0),
-      payment_method: posPayMethod, status: isSeller ? 'PENDING' : 'VERIFIED', created_at: nowIso,
-    };
-    const accId = posPayMethod === 'CASH' ? 'acc_cash' : 'acc_bca';
-    updateDb(prev => ({
-      ...prev,
-      sales: [saleObj, ...prev.sales],
-      iphone_units: prev.iphone_units.map(u => u.id === rawUnit.id ? {
-        ...u, status: isSeller ? 'PENDING' : 'GARANSI', sold_by: user.id, sold_by_name: user.name,
-        warrantyStartDate: isSeller ? null : nowIso, warrantyEndDate: isSeller ? null : addDaysIso(nowIso, db.settings.unitWarrantyDays),
-      } : u),
-      cash_accounts: isSeller ? prev.cash_accounts : prev.cash_accounts.map(a => a.id === accId ? { ...a, balance: a.balance + rawUnit.official_setor } : a),
-      cash_transactions: isSeller ? prev.cash_transactions : [{ id: 'tx_' + Date.now(), date: nowIso, type: 'IN', category: 'Setoran Penjualan', account_id: accId, amount: rawUnit.official_setor, note: `${saleObj.invoice} — ${rawUnit.model}` }, ...prev.cash_transactions],
-    }));
-    setReceiptOrder(saleObj); setPosUnitId(''); setPosPrice(0); setPosExtraCost(0);
-    addAudit('POS_SALE', `${saleObj.invoice} ${rawUnit.model} (${saleObj.status})`);
-    notify(isSeller ? `Transaksi ${saleObj.invoice} diajukan (PENDING).` : `Transaksi ${saleObj.invoice} selesai!`);
+    try {
+      const sale = await salesAPI.create({
+        unit_id: rawUnit.id,
+        actual_selling_price: price,
+        extra_cost: Number(posExtraCost || 0),
+        payment_method: posPayMethod,
+        customer_id: db._backend_customers && posCustId ? posCustId : undefined,
+      });
+      const saleObj = saleFromBackend(sale);
+      await loadBackendData(user.role);
+      setReceiptOrder(saleObj);
+      setPosUnitId('');
+      setPosPrice(0);
+      setPosExtraCost(0);
+      addAudit('POS_SALE', `${saleObj.invoice} ${saleObj.model} (${saleObj.status})`);
+      notify(isSeller ? `Transaksi ${saleObj.invoice} diajukan (PENDING).` : `Transaksi ${saleObj.invoice} selesai!`);
+    } catch (err) {
+      notify(getApiErrorMessage(err, 'Gagal membuat transaksi.'), 'error');
+    }
   };
 
-  const handleVerifySale = (sale) => {
+  const handleVerifySale = async (sale) => {
+    if (!isSuperAdmin || !sale) return;
+    try {
+      await salesAPI.verify(sale.id);
+      await loadBackendData(user.role);
+      addAudit('VERIFY_SALE', `${sale.invoice} diverifikasi`);
+      notify(`${sale.invoice} terverifikasi & masuk Kas!`);
+    } catch (err) {
+      notify(getApiErrorMessage(err, 'Gagal verifikasi sale.'), 'error');
+    }
+  };
+
+  const handleCreateCashTx = async (e) => {
+    e.preventDefault();
     if (!isSuperAdmin) return;
-    const accId = sale.payment_method === 'CASH' ? 'acc_cash' : 'acc_bca';
-    const nowIso = new Date().toISOString();
-    updateDb(prev => ({
-      ...prev,
-      sales: prev.sales.map(s => s.id === sale.id ? { ...s, status: 'VERIFIED' } : s),
-      iphone_units: prev.iphone_units.map(u => u.id === sale.unit_id ? { ...u, status: 'GARANSI', warrantyStartDate: nowIso, warrantyEndDate: addDaysIso(nowIso, db.settings.unitWarrantyDays) } : u),
-      cash_accounts: prev.cash_accounts.map(a => a.id === accId ? { ...a, balance: a.balance + sale.official_setor } : a),
-      cash_transactions: [{ id: 'tx_' + Date.now(), date: nowIso, type: 'IN', category: 'Setoran Penjualan', account_id: accId, amount: sale.official_setor, note: `Verifikasi ${sale.invoice}` }, ...prev.cash_transactions],
-    }));
-    addAudit('VERIFY_SALE', `${sale.invoice} masuk ${accId}`);
-    notify(`${sale.invoice} terverifikasi & masuk Kas!`);
+    const amount = Number(txForm.amount || 0);
+    if (amount <= 0) return notify('Nominal harus lebih dari 0.', 'error');
+    try {
+      await cashAPI.createTransaction({
+        date: new Date().toISOString(),
+        type: txForm.type,
+        category: txForm.category || 'Operasional',
+        account_id: txForm.account_id,
+        amount,
+        note: txForm.note || undefined,
+      });
+      await loadBackendData(user.role);
+      setTxForm({ type: 'IN', account_id: 'acc_bca', category: 'Operasional', amount: 0, note: '' });
+      notify('Kas diperbarui.');
+    } catch (err) {
+      notify(getApiErrorMessage(err, 'Gagal menyimpan transaksi kas.'), 'error');
+    }
   };
 
-  const handleToggleSellerGroup = (userId) => {
+  const handleToggleSellerGroup = async (userId) => {
     if (!isSuperAdmin) return;
-    updateDb(prev => ({
-      ...prev,
-      users: prev.users.map(u => u.id === userId ? { ...u, seller_group: u.seller_group === 'Core Team' ? 'Regular Seller' : 'Core Team' } : u),
-    }));
-    addAudit('CHANGE_SELLER_GROUP', `Ubah grup seller ${userId}`);
-    notify('Grup seller diubah! Akses katalog langsung diperbarui.');
+    const targetUser = db.users.find(u => u.id === userId);
+    if (!targetUser) return;
+    const newGroup = targetUser.seller_group === 'Core Team' ? 'REGULAR_SELLER' : 'CORE_TEAM';
+    try {
+      await masterAPI.users.toggleSellerGroup(userId, newGroup);
+      await loadBackendData(user.role);
+      addAudit('CHANGE_SELLER_GROUP', `Ubah grup seller ${userId}`);
+      notify('Grup seller diubah! Akses katalog langsung diperbarui.');
+    } catch (err) {
+      notify(getApiErrorMessage(err, 'Gagal mengubah grup seller.'), 'error');
+    }
   };
 
-  const handleSoftDelete = (unit) => {
+  const handleSaveUnit = async (payload) => {
+    try {
+      if (editingUnit) {
+        const updated = await unitsAPI.update(editingUnit.id, unitToBackendPayload(payload));
+        const mapped = unitFromBackend(updated);
+        updateDb(p => ({ ...p, iphone_units: p.iphone_units.map(u => u.id === mapped.id ? { ...u, ...mapped } : u) }));
+        addAudit('UPDATE_UNIT', `${mapped.model} (${mapped.imei_1})`);
+        notify('Unit diperbarui.');
+      } else {
+        const created = await unitsAPI.create(unitToBackendPayload(payload));
+        const mapped = unitFromBackend(created);
+        updateDb(p => ({ ...p, iphone_units: [mapped, ...p.iphone_units] }));
+        addAudit('CREATE_UNIT', `${mapped.model} (${mapped.imei_1})`);
+        notify('Unit ditambahkan.');
+      }
+      setUnitModalOpen(false);
+      setEditingUnit(null);
+    } catch (err) {
+      notify(getApiErrorMessage(err, 'Gagal menyimpan unit.'), 'error');
+    }
+  };
+
+  const handleSoftDelete = async (unit) => {
     if (!isSuperAdmin) return;
-    updateDb(prev => ({ ...prev, iphone_units: prev.iphone_units.map(u => u.id === unit.id ? { ...u, is_deleted: true } : u) }));
-    addAudit('SOFT_DELETE', `Pindah ke Trash: ${unit.model} (${unit.imei_1})`);
-    notify(`${unit.model} dipindahkan ke Trash.`);
+    try {
+      await unitsAPI.delete(unit.id);
+      updateDb(prev => ({ ...prev, iphone_units: prev.iphone_units.map(u => u.id === unit.id ? { ...u, is_deleted: true } : u) }));
+      addAudit('SOFT_DELETE', `Pindah ke Trash: ${unit.model} (${unit.imei_1})`);
+      notify(`${unit.model} dipindahkan ke Trash.`);
+    } catch (err) {
+      notify(getApiErrorMessage(err, 'Gagal menghapus unit.'), 'error');
+    }
   };
 
-  const handleRestoreUnit = (unit) => {
+  const handleRestoreUnit = async (unit) => {
     if (!isSuperAdmin) return;
-    updateDb(prev => ({ ...prev, iphone_units: prev.iphone_units.map(u => u.id === unit.id ? { ...u, is_deleted: false } : u) }));
-    addAudit('RESTORE_UNIT', `Restore dari Trash: ${unit.model}`);
-    notify(`${unit.model} dipulihkan.`);
+    try {
+      await unitsAPI.restore(unit.id);
+      updateDb(prev => ({ ...prev, iphone_units: prev.iphone_units.map(u => u.id === unit.id ? { ...u, is_deleted: false } : u) }));
+      addAudit('RESTORE_UNIT', `Restore dari Trash: ${unit.model}`);
+      notify(`${unit.model} dipulihkan.`);
+    } catch (err) {
+      notify(getApiErrorMessage(err, 'Gagal restore unit.'), 'error');
+    }
   };
 
-  const handleBulkUpdate = (field, val) => {
+  const handleBulkUpdate = async (field, val) => {
     if (!isSuperAdmin || bulkIds.length === 0) return;
-    updateDb(prev => ({ ...prev, iphone_units: prev.iphone_units.map(u => bulkIds.includes(u.id) ? { ...u, [field]: val } : u) }));
-    addAudit('BULK_EDIT', `${bulkIds.length} unit → ${field}=${val}`);
-    setBulkIds([]); notify(`${bulkIds.length} unit berhasil diperbarui.`);
+    const data = {};
+    if (field === 'status') data.status = val;
+    else if (field === 'visibility') data.visibility = VISIBILITY_LABEL_TO_ENUM[val] ?? val;
+    else if (field === 'location') data.location = val;
+    else {
+      notify('Field bulk tidak didukung.', 'error');
+      return;
+    }
+    try {
+      const count = bulkIds.length;
+      await unitsAPI.bulkUpdate(bulkIds, data);
+      await loadBackendData(user.role);
+      addAudit('BULK_EDIT', `${count} unit → ${field}=${val}`);
+      setBulkIds([]);
+      notify(`${count} unit berhasil diperbarui.`);
+    } catch (err) {
+      notify(getApiErrorMessage(err, 'Gagal bulk update.'), 'error');
+    }
   };
 
   const handleSaveMaster = async (type, payload, item) => {
     if (!isSuperAdmin) return;
-    if (type === 'seller') {
-      const username = String(payload.username || '').trim();
-      const name = String(payload.name || '').trim();
-      const seller_group = payload.seller_group || 'Regular Seller';
-      const target_margin = Number(payload.target_margin) || 0;
-      const password = String(payload.password || '');
-      if (item) {
-        let passwordPatch = {};
-        if (password) {
-          passwordPatch = { passwordHash: await sha256Hex(password), demoPassRef: password };
+    try {
+      if (type === 'seller') {
+        const data = userToBackendPayload({
+          username: String(payload.username || '').trim(),
+          name: String(payload.name || '').trim(),
+          role: 'seller',
+          seller_group: payload.seller_group || 'Regular Seller',
+          target_margin: Number(payload.target_margin) || 0,
+          password: payload.password ? String(payload.password) : undefined,
+          active: true,
+        });
+        if (item) {
+          await masterAPI.users.update(item.id, data);
+          addAudit('UPDATE_SELLER', `${data.name} (@${data.username})`);
+          notify('Data seller diperbarui.');
+        } else {
+          if (!data.password || data.password.length < 8) {
+            notify('Password minimal 8 karakter.', 'error');
+            return;
+          }
+          await masterAPI.users.create(data);
+          addAudit('CREATE_SELLER', `${data.name} (@${data.username})`);
+          notify('Seller baru ditambahkan.');
         }
-        updateDb(prev => ({
-          ...prev,
-          users: prev.users.map(u => u.id === item.id ? { ...u, name, username, seller_group, target_margin, ...passwordPatch } : u),
-        }));
-        addAudit('UPDATE_SELLER', `${name} (@${username}) — ${seller_group}`);
-        notify('Data seller diperbarui.');
-      } else {
-        const nu = {
-          id: 'u_' + Date.now(), username, name, role: 'seller', seller_group, target_margin,
-          passwordHash: await sha256Hex(password), demoPassRef: password, active: true,
+        await loadBackendData(user.role);
+        return;
+      }
+      if (type === 'supplier') {
+        const data = {
+          name: String(payload.name || '').trim(),
+          phone: String(payload.phone || '').trim() || undefined,
+          address: String(payload.address || '').trim() || undefined,
+          status: payload.status || 'ACTIVE',
+          note: String(payload.note || '').trim() || undefined,
         };
-        updateDb(prev => ({ ...prev, users: [...prev.users, nu] }));
-        addAudit('CREATE_SELLER', `${name} (@${username}) — ${seller_group}`);
-        notify('Seller baru ditambahkan.');
+        if (item) {
+          await masterAPI.suppliers.update(item.id, data);
+          addAudit('UPDATE_SUPPLIER', data.name);
+          notify('Data supplier diperbarui.');
+        } else {
+          await masterAPI.suppliers.create(data);
+          addAudit('CREATE_SUPPLIER', data.name);
+          notify('Supplier baru ditambahkan.');
+        }
+        await loadBackendData(user.role);
+        return;
       }
-      return;
-    }
-    if (type === 'supplier') {
-      const data = {
-        name: String(payload.name || '').trim(),
-        phone: String(payload.phone || '').trim(),
-        address: String(payload.address || '').trim(),
-        status: payload.status || 'ACTIVE',
-        note: String(payload.note || '').trim(),
-      };
-      if (item) {
-        updateDb(prev => ({ ...prev, suppliers: prev.suppliers.map(s => s.id === item.id ? { ...s, ...data } : s) }));
-        addAudit('UPDATE_SUPPLIER', data.name);
-        notify('Data supplier diperbarui.');
-      } else {
-        const ns = { id: 'sup_' + Date.now(), ...data };
-        updateDb(prev => ({ ...prev, suppliers: [...prev.suppliers, ns] }));
-        addAudit('CREATE_SUPPLIER', data.name);
-        notify('Supplier baru ditambahkan.');
+      if (type === 'customer') {
+        const data = {
+          name: String(payload.name || '').trim(),
+          phone: String(payload.phone || '').trim() || undefined,
+          address: String(payload.address || '').trim() || undefined,
+        };
+        if (item) {
+          await masterAPI.customers.update(item.id, data);
+          addAudit('UPDATE_CUSTOMER', data.name);
+          notify('Data customer diperbarui.');
+        } else {
+          await masterAPI.customers.create(data);
+          addAudit('CREATE_CUSTOMER', data.name);
+          notify('Customer baru ditambahkan.');
+        }
+        await loadBackendData(user.role);
       }
-      return;
-    }
-    if (type === 'customer') {
-      const data = {
-        name: String(payload.name || '').trim(),
-        phone: String(payload.phone || '').trim(),
-        address: String(payload.address || '').trim(),
-      };
-      if (item) {
-        updateDb(prev => ({ ...prev, customers: prev.customers.map(c => c.id === item.id ? { ...c, ...data } : c) }));
-        addAudit('UPDATE_CUSTOMER', data.name);
-        notify('Data customer diperbarui.');
-      } else {
-        const nc = { id: 'c_' + Date.now(), ...data };
-        updateDb(prev => ({ ...prev, customers: [...prev.customers, nc] }));
-        addAudit('CREATE_CUSTOMER', data.name);
-        notify('Customer baru ditambahkan.');
-      }
+    } catch (err) {
+      notify(getApiErrorMessage(err, `Gagal menyimpan ${type}.`), 'error');
     }
   };
 
-  const handleDeleteMaster = (type, item) => {
+  const handleDeleteMaster = async (type, item) => {
     if (!isSuperAdmin || !item) return;
-    const label = type === 'seller' ? item.name : item.name;
+    const label = item.name;
     if (!window.confirm(`Hapus ${type} "${label}"?`)) return;
-    if (type === 'seller') {
-      updateDb(prev => ({ ...prev, users: prev.users.filter(u => u.id !== item.id) }));
-      addAudit('DELETE_SELLER', `${item.name} (@${item.username})`);
-      notify('Seller dihapus.');
-    } else if (type === 'supplier') {
-      updateDb(prev => ({ ...prev, suppliers: prev.suppliers.filter(s => s.id !== item.id) }));
-      addAudit('DELETE_SUPPLIER', item.name);
-      notify('Supplier dihapus.');
-    } else if (type === 'customer') {
-      updateDb(prev => ({ ...prev, customers: prev.customers.filter(c => c.id !== item.id) }));
-      addAudit('DELETE_CUSTOMER', item.name);
-      notify('Customer dihapus.');
+    try {
+      if (type === 'seller') {
+        await masterAPI.users.delete(item.id);
+        addAudit('DELETE_SELLER', `${item.name} (@${item.username})`);
+        notify('Seller dihapus.');
+      } else if (type === 'supplier') {
+        await masterAPI.suppliers.delete(item.id);
+        addAudit('DELETE_SUPPLIER', item.name);
+        notify('Supplier dihapus.');
+      } else if (type === 'customer') {
+        await masterAPI.customers.delete(item.id);
+        addAudit('DELETE_CUSTOMER', item.name);
+        notify('Customer dihapus.');
+      }
+      await loadBackendData(user.role);
+    } catch (err) {
+      notify(getApiErrorMessage(err, `Gagal menghapus ${type}.`), 'error');
     }
   };
 
-  const handleSavePurchase = (payload, item) => {
+  const handleSavePurchase = async (payload, item) => {
     if (isSeller) return;
-    if (item) {
-      updateDb(prev => ({ ...prev, purchases: prev.purchases.map(p => p.id === item.id ? { ...p, ...payload, updated_at: new Date().toISOString() } : p) }));
-      addAudit('UPDATE_PURCHASE', `${payload.code} — ${payload.supplier_name}`);
-      notify(`${payload.code} diperbarui.`);
-    } else {
-      const np = { ...payload, id: 'po_' + Date.now(), created_at: new Date().toISOString() };
-      updateDb(prev => ({ ...prev, purchases: [np, ...prev.purchases] }));
-      addAudit('CREATE_PURCHASE', `${payload.code} — ${payload.supplier_name}`);
-      notify(`${payload.code} ditambahkan.`);
+    try {
+      const data = {
+        supplier_id: payload.supplier_id,
+        date: payload.date,
+        note: payload.note || undefined,
+      };
+      if (item) {
+        await purchasesAPI.update(item.id, { note: data.note });
+        addAudit('UPDATE_PURCHASE', `${item.code}`);
+        notify('Purchase order diperbarui.');
+      } else {
+        const created = await purchasesAPI.create(data);
+        addAudit('CREATE_PURCHASE', `${created.code}`);
+        notify('Purchase order ditambahkan.');
+      }
+      await loadBackendData(user.role);
+    } catch (err) {
+      notify(getApiErrorMessage(err, 'Gagal menyimpan purchase order.'), 'error');
     }
   };
 
-  const handleDeletePurchase = (purchase) => {
+  const handleDeletePurchase = async (purchase) => {
     if (isSeller || !purchase) return;
     if (!window.confirm(`Hapus PO "${purchase.code}"?`)) return;
-    updateDb(prev => ({ ...prev, purchases: prev.purchases.filter(p => p.id !== purchase.id) }));
-    addAudit('DELETE_PURCHASE', `${purchase.code} — ${purchase.supplier_name}`);
-    notify(`${purchase.code} dihapus.`);
+    try {
+      await purchasesAPI.delete(purchase.id);
+      addAudit('DELETE_PURCHASE', `${purchase.code}`);
+      notify(`${purchase.code} dihapus.`);
+      await loadBackendData(user.role);
+    } catch (err) {
+      notify(getApiErrorMessage(err, 'Gagal menghapus purchase order.'), 'error');
+    }
   };
 
   const handleToggleInstallmentPaid = (inst) => {
@@ -537,14 +725,14 @@ export default function App() {
     receiptOrder, setReceiptOrder, masterSubTab, setMasterSubTab, sellerSubTab, setSellerSubTab,
     financeSubTab, setFinanceSubTab, reportType, setReportType, systemSubTab, setSystemSubTab,
     simMargin, setSimMargin, simInstallment, setSimInstallment, simCoreEnabled, setSimCoreEnabled,
-    txForm, setTxForm, masterModal, setMasterModal, purchaseModal, setPurchaseModal,
+    txForm, setTxForm, masterModal, setMasterModal, purchaseModal, setPurchaseModal, purchaseDetailModal, setPurchaseDetailModal,
     notify, updateDb, addAudit, isSuperAdmin, isAdmin, isSeller, isCoreTeam, isRegularSeller, perms,
     roleUnits, coreCounts, filteredStock, trashUnits, metrics, sellerStats, selfTests,
     navItems, posUnits, selectedPosUnit, canExport, canViewQc,
     bgMain, card, subText, inputCls,
     handlePosSubmit, handleVerifySale, handleToggleSellerGroup, handleSoftDelete, handleRestoreUnit,
-    handleBulkUpdate, handleSaveMaster, handleDeleteMaster, handleSavePurchase, handleDeletePurchase,
-    handleToggleInstallmentPaid, handleSaveProfitSplit,
+    handleBulkUpdate, handleSaveUnit, handleSaveMaster, handleDeleteMaster, handleSavePurchase, handleDeletePurchase,
+    handleToggleInstallmentPaid, handleSaveProfitSplit, handleCreateCashTx,
   };
 
   return (
@@ -573,17 +761,7 @@ export default function App() {
         {unitModalOpen && (
           <UnitFormModal dark={dark} inputCls={inputCls} card={card} editingUnit={editingUnit} existingUnits={db.iphone_units} isSeller={isSeller}
             onClose={() => { setUnitModalOpen(false); setEditingUnit(null); }}
-            onSave={(payload) => {
-              if (editingUnit) {
-                updateDb(p => ({ ...p, iphone_units: p.iphone_units.map(u => u.id === editingUnit.id ? { ...u, ...payload, updated_at: new Date().toISOString() } : u) }));
-                notify('Unit diperbarui.');
-              } else {
-                const nu = { ...payload, id: 'un_' + Date.now(), is_deleted: false, status: isSeller ? 'PENDING' : 'AVAILABLE', created_at: new Date().toISOString() };
-                updateDb(p => ({ ...p, iphone_units: [nu, ...p.iphone_units] }));
-                notify('Unit ditambahkan.');
-              }
-              setUnitModalOpen(false); setEditingUnit(null);
-            }}
+            onSave={handleSaveUnit}
           />
         )}
         {masterModal && (
@@ -597,6 +775,9 @@ export default function App() {
             onClose={() => setPurchaseModal(null)}
             onSave={(payload) => { handleSavePurchase(payload, purchaseModal.item); setPurchaseModal(null); }}
           />
+        )}
+        {purchaseDetailModal && (
+          <PurchaseDetailModal purchase={purchaseDetailModal.purchase} onClose={() => setPurchaseDetailModal(null)} onRefresh={() => loadBackendData(user.role)} />
         )}
         {toast && <div className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xl ${toast.type === 'error' ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white'}`}>{toast.msg}</div>}
       </div>
