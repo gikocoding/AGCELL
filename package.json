@@ -1,0 +1,36 @@
+{
+  "name": "agcell-v2",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "backend:dev": "npm --prefix backend run start:dev",
+    "backend:build": "npm --prefix backend run build",
+    "backend:lint": "npm --prefix backend run lint",
+    "backend:test": "npm --prefix backend run test",
+    "backend:test:e2e": "npm --prefix backend run test:e2e",
+    "backend:prisma:generate": "npm --prefix backend run prisma:generate",
+    "backend:prisma:validate": "npm --prefix backend run prisma:validate",
+    "backend:prisma:migrate": "npm --prefix backend run prisma:migrate",
+    "backend:prisma:deploy": "npm --prefix backend run prisma:deploy"
+  },
+  "dependencies": {
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.98.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5"
+  }
+}

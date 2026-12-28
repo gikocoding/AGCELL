@@ -1,0 +1,486 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN @map("super_admin")
+  ADMIN       @map("admin")
+  SELLER      @map("seller")
+
+  @@map("user_role")
+}
+
+enum SellerGroup {
+  REGULAR_SELLER @map("Regular Seller")
+  CORE_TEAM      @map("Core Team")
+
+  @@map("seller_group")
+}
+
+enum UnitCategory {
+  IBOX      @map("iBox")
+  BEA_CUKAI @map("Bea Cukai")
+  INTER     @map("Inter")
+  WIFI_ONLY @map("WiFi Only")
+
+  @@map("unit_category")
+}
+
+enum UnitStatus {
+  PENDING
+  AVAILABLE
+  SOLD
+  GARANSI
+  RETURN
+
+  @@map("unit_status")
+}
+
+enum UnitVisibility {
+  TAMPIL_KE_SELLER @map("Tampil ke Seller")
+  KHUSUS_ADMIN     @map("Khusus Admin")
+
+  @@map("unit_visibility")
+}
+
+enum SimStatus {
+  LOCKED         @map("SIM DIKUNCI — SIM LOCKED")
+  UNLOCKED       @map("TIDAK ADA PEMBATASAN SIM — NO SIM RESTRICTIONS")
+  NOT_APPLICABLE @map("NOT APPLICABLE")
+
+  @@map("sim_status")
+}
+
+enum PurchaseStatus {
+  ORDERED
+  RECEIVED
+  PARTIAL
+  CANCELLED
+
+  @@map("purchase_status")
+}
+
+enum SaleStatus {
+  PENDING
+  VERIFIED
+  CANCELLED
+
+  @@map("sale_status")
+}
+
+enum PaymentMethod {
+  BANK
+  CASH
+
+  @@map("payment_method")
+}
+
+enum CashAccountType {
+  BANK
+  CASH
+  RESERVE
+
+  @@map("cash_account_type")
+}
+
+enum CashTransactionType {
+  IN
+  OUT
+
+  @@map("cash_transaction_type")
+}
+
+enum InstallmentStatus {
+  PAID   @map("Sudah dibayar")
+  UNPAID @map("Belum dibayar")
+
+  @@map("installment_status")
+}
+
+enum SupplierStatus {
+  ACTIVE
+  INACTIVE
+
+  @@map("supplier_status")
+}
+
+enum PriceApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("price_approval_status")
+}
+
+model AppSetting {
+  id                        String   @id @default("global")
+  store_name                String   @default("AG CELL.id")
+  tagline                   String   @default("DEFINED BY QUALITY.")
+  store_address             String?
+  store_phone               String?
+  unit_warranty_days        Int      @default(30)
+  monthly_installment       BigInt   @default(5700000)
+  core_team_split_enabled   Boolean  @default(false)
+  profit_founder_pct        Decimal  @default(40) @db.Decimal(5, 2)
+  profit_investor_pct       Decimal  @default(40) @db.Decimal(5, 2)
+  profit_core_team_pct      Decimal  @default(9) @db.Decimal(5, 2)
+  profit_company_cash_pct   Decimal  @default(11) @db.Decimal(5, 2)
+  reserve_safe_threshold    BigInt   @default(17100000)
+  regular_official_only     Boolean  @default(true)
+  core_all_categories       Boolean  @default(true)
+  admin_can_export          Boolean  @default(false)
+  admin_can_view_qc         Boolean  @default(false)
+  seller_can_submit_unit    Boolean  @default(true)
+  seller_can_request_price  Boolean  @default(true)
+  seller_can_download_media Boolean  @default(true)
+  seed_version              String   @default("9.1")
+  created_at                DateTime @default(now()) @db.Timestamptz(6)
+  updated_at                DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("app_settings")
+}
+
+model CatalogModel {
+  id         String   @id @default(cuid())
+  series     String
+  model      String
+  colors     String[] @default([])
+  storages   String[] @default([])
+  sort_order Int      @default(0)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([series, model])
+  @@index([series])
+  @@map("catalog_models")
+}
+
+model User {
+  id            String       @id @default(cuid())
+  username      String       @unique
+  name          String
+  role          UserRole
+  seller_group  SellerGroup?
+  password_hash String
+  target_margin BigInt       @default(0)
+  active        Boolean      @default(true)
+  last_login_at DateTime?    @db.Timestamptz(6)
+  created_at    DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime     @updatedAt @db.Timestamptz(6)
+
+  refresh_tokens    RefreshToken[]
+  units_sold        PhoneUnit[]     @relation("UnitSoldBy")
+  sales             Sale[]          @relation("SaleSeller")
+  verified_sales    Sale[]          @relation("SaleVerifier")
+  price_requests    PriceApproval[] @relation("PriceApprovalSeller")
+  price_resolutions PriceApproval[] @relation("PriceApprovalResolver")
+  uploaded_media    Media[]
+  audit_logs        AuditLog[]
+
+  @@index([role])
+  @@index([seller_group])
+  @@index([active])
+  @@map("users")
+}
+
+model RefreshToken {
+  id         String    @id @default(cuid())
+  user_id    String
+  token_hash String    @unique
+  expires_at DateTime  @db.Timestamptz(6)
+  revoked_at DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([expires_at])
+  @@map("refresh_tokens")
+}
+
+model Supplier {
+  id         String         @id @default(cuid())
+  name       String
+  phone      String?
+  address    String?
+  status     SupplierStatus @default(ACTIVE)
+  note       String?
+  created_at DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at DateTime       @updatedAt @db.Timestamptz(6)
+
+  purchases Purchase[]
+  units     PhoneUnit[]
+
+  @@index([status])
+  @@map("suppliers")
+}
+
+model Customer {
+  id         String   @id @default(cuid())
+  name       String
+  phone      String?
+  address    String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  sales      Sale[]
+  phoneUnits PhoneUnit[]
+
+  @@index([name])
+  @@index([phone])
+  @@map("customers")
+}
+
+model Purchase {
+  id            String         @id @default(cuid())
+  code          String         @unique
+  date          DateTime       @db.Date
+  supplier_id   String?
+  supplier_name String
+  unit_count    Int            @default(0)
+  total_cost    BigInt
+  payable       BigInt         @default(0)
+  status        PurchaseStatus @default(ORDERED)
+  note          String?
+  created_at    DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime       @updatedAt @db.Timestamptz(6)
+
+  supplier Supplier?   @relation(fields: [supplier_id], references: [id], onDelete: SetNull)
+  units    PhoneUnit[]
+
+  @@index([supplier_id])
+  @@index([status])
+  @@index([date])
+  @@map("purchases")
+}
+
+model PhoneUnit {
+  id                           String         @id @default(cuid())
+  batch_id                     String?
+  supplier_id                  String?
+  supplier_name                String?
+  series                       String
+  model                        String
+  color                        String
+  storage                      String
+  category                     UnitCategory
+  region_code                  String?
+  imei_1                       String         @unique
+  imei_2                       String?        @unique
+  serial_number                String?
+  condition                    String?
+  battery_health               Int?
+  cycle_count                  Int?
+  completeness                 String?
+  warranty_status              String?
+  warranty_expiry              DateTime?      @db.Date
+  imei_reg_status              String?
+  sim_status                   SimStatus?
+  locked_carrier               String?
+  carrier_setting_status       String?
+  carrier_notes                String?
+  uses_rsim                    String?
+  current_connectivity         String[]       @default([])
+  activation_status            String?
+  post_activation_connectivity String?
+  post_activation_badge        String?
+  capital_cost                 BigInt
+  additional_cost              BigInt         @default(0)
+  official_setor               BigInt
+  initial_margin               BigInt         @default(0)
+  posting_price                BigInt
+  minimum_price                BigInt
+  market_price_min             BigInt?
+  market_price_max             BigInt?
+  actual_selling_price         BigInt?
+  actual_store_profit          BigInt         @default(0)
+  status                       UnitStatus     @default(PENDING)
+  visibility                   UnitVisibility @default(TAMPIL_KE_SELLER)
+  location                     String?
+  internal_notes               String?
+  warranty_days                Int            @default(30)
+  warranty_start_at            DateTime?      @db.Timestamptz(6)
+  warranty_end_at              DateTime?      @db.Timestamptz(6)
+  is_deleted                   Boolean        @default(false)
+  sold_by                      String?
+  sold_by_name                 String?
+  customer_id                  String?
+  created_at                   DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime       @updatedAt @db.Timestamptz(6)
+
+  purchase        Purchase?       @relation(fields: [batch_id], references: [id], onDelete: Restrict)
+  supplier        Supplier?       @relation(fields: [supplier_id], references: [id], onDelete: SetNull)
+  sold_by_user    User?           @relation("UnitSoldBy", fields: [sold_by], references: [id], onDelete: SetNull)
+  customer        Customer?       @relation(fields: [customer_id], references: [id], onDelete: SetNull)
+  sales           Sale[]
+  price_approvals PriceApproval[]
+  media           Media[]
+
+  @@index([status, is_deleted])
+  @@index([category])
+  @@index([series, model])
+  @@index([visibility])
+  @@index([batch_id])
+  @@index([supplier_id])
+  @@index([sold_by])
+  @@index([customer_id])
+  @@index([created_at])
+  @@map("phone_units")
+}
+
+model Sale {
+  id                   String        @id @default(cuid())
+  invoice              String        @unique
+  unit_id              String
+  model                String
+  color                String
+  storage              String
+  category             UnitCategory
+  imei_1               String
+  seller_id            String?
+  seller_name          String
+  customer_id          String?
+  capital_cost         BigInt
+  official_setor       BigInt
+  actual_selling_price BigInt
+  toko_margin          BigInt
+  seller_spread        BigInt
+  payment_method       PaymentMethod
+  status               SaleStatus    @default(PENDING)
+  verified_at          DateTime?     @db.Timestamptz(6)
+  verified_by          String?
+  notes                String?
+  created_at           DateTime      @default(now()) @db.Timestamptz(6)
+
+  unit     PhoneUnit @relation(fields: [unit_id], references: [id], onDelete: Restrict)
+  seller   User?     @relation("SaleSeller", fields: [seller_id], references: [id], onDelete: SetNull)
+  verifier User?     @relation("SaleVerifier", fields: [verified_by], references: [id], onDelete: SetNull)
+  customer Customer? @relation(fields: [customer_id], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([seller_id])
+  @@index([unit_id])
+  @@index([customer_id])
+  @@index([created_at])
+  @@map("sales")
+}
+
+model CashAccount {
+  id         String          @id @default(cuid())
+  name       String
+  type       CashAccountType
+  balance    BigInt          @default(0)
+  created_at DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at DateTime        @updatedAt @db.Timestamptz(6)
+
+  transactions CashTransaction[]
+
+  @@index([type])
+  @@map("cash_accounts")
+}
+
+model CashTransaction {
+  id             String              @id @default(cuid())
+  date           DateTime            @default(now()) @db.Timestamptz(6)
+  type           CashTransactionType
+  category       String
+  account_id     String
+  amount         BigInt
+  note           String?
+  reference_type String?
+  reference_id   String?
+  created_at     DateTime            @default(now()) @db.Timestamptz(6)
+
+  account CashAccount @relation(fields: [account_id], references: [id], onDelete: Restrict)
+
+  @@index([account_id, date])
+  @@index([type, category])
+  @@index([reference_type, reference_id])
+  @@map("cash_transactions")
+}
+
+model Installment {
+  id         String            @id @default(cuid())
+  month      Int               @unique
+  due_date   DateTime          @db.Timestamptz(6)
+  amount     BigInt
+  status     InstallmentStatus @default(UNPAID)
+  paid_at    DateTime?         @db.Timestamptz(6)
+  created_at DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at DateTime          @updatedAt @db.Timestamptz(6)
+
+  @@map("installments")
+}
+
+model PriceApproval {
+  id              String              @id @default(cuid())
+  unit_id         String
+  seller_id       String
+  requested_price BigInt
+  status          PriceApprovalStatus @default(PENDING)
+  note            String?
+  resolution_note String?
+  resolved_by     String?
+  resolved_at     DateTime?           @db.Timestamptz(6)
+  created_at      DateTime            @default(now()) @db.Timestamptz(6)
+
+  unit     PhoneUnit @relation(fields: [unit_id], references: [id], onDelete: Restrict)
+  seller   User      @relation("PriceApprovalSeller", fields: [seller_id], references: [id], onDelete: Restrict)
+  resolver User?     @relation("PriceApprovalResolver", fields: [resolved_by], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([seller_id])
+  @@index([unit_id])
+  @@map("price_approvals")
+}
+
+model Media {
+  id            String   @id @default(cuid())
+  unit_id       String?
+  bucket        String
+  object_key    String   @unique
+  original_name String?
+  mime_type     String
+  size_bytes    BigInt
+  width         Int?
+  height        Int?
+  alt_text      String?
+  uploaded_by   String?
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  unit     PhoneUnit? @relation(fields: [unit_id], references: [id], onDelete: SetNull)
+  uploader User?      @relation(fields: [uploaded_by], references: [id], onDelete: SetNull)
+
+  @@index([unit_id])
+  @@index([uploaded_by])
+  @@map("media")
+}
+
+model AuditLog {
+  id             String    @id @default(cuid())
+  at             DateTime  @default(now()) @db.Timestamptz(6)
+  actor_user_id  String?
+  actor_username String
+  actor_role     UserRole?
+  action         String
+  detail         String?
+  entity_type    String?
+  entity_id      String?
+  request_id     String?
+  ip_address     String?
+  metadata       Json?
+
+  actor User? @relation(fields: [actor_user_id], references: [id], onDelete: SetNull)
+
+  @@index([at])
+  @@index([actor_user_id])
+  @@index([action])
+  @@index([entity_type, entity_id])
+  @@map("audit_logs")
+}
