@@ -26,7 +26,6 @@ export default function DashboardPage() {
           ['RETURN', metrics.returned, 'text-red-400'],
           ['Cicilan Dibayar', formatRp(metrics.paidInst)],
           ['Sisa Cicilan', formatRp(metrics.remInst), 'text-amber-400'],
-          ['Mode Database', db.isDemoMode ? 'DEMO' : 'LIVE', 'text-[#D4AF37]'],
         ].map(([label, val, c], i) => (
           <div key={i} className={`p-3.5 rounded-2xl ${card}`}>
             <div className={`text-[10px] uppercase ${subText}`}>{label}</div>

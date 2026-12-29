@@ -3,17 +3,17 @@ import {
   Award, FileText, History, LayoutDashboard, Settings, ShoppingBag, ShoppingCart, Smartphone, Users, Wallet,
 } from 'lucide-react';
 import {
-  ALL_CATEGORIES, DB_KEY, DEFAULT_PERMISSIONS, INTERNAL_CATEGORIES,
+  DB_KEY,
+  DEFAULT_PERMISSIONS, INTERNAL_CATEGORIES,
   OFFICIAL_CATEGORIES, SESSION_KEY, THEME_KEY,
 } from './constants/index.js';
-import { buildSeedDatabase } from './data/seedDatabase.js';
 import { formatRp } from './lib/format.js';
 import { analyzeImeiLuhn } from './lib/imei.js';
-import { DEFAULT_PROFIT_SPLIT, normalizeProfitSplit } from './lib/profitSplit.js';
 import { isCoreTeamUser, isRegularSellerUser, isSimLockedStatus, requiresSimAndActivation } from './lib/unitRules.js';
 import { apiService } from './services/apiService.js';
 import { authAPI, unitsAPI, salesAPI, masterAPI, cashAPI, purchasesAPI } from './services/api.js';
 import { adaptBackendUser } from './lib/userMapper.js';
+import { buildInitialDatabase, saveLocal } from "./data/initialDatabase.js";
 import {
   unitFromBackend,
   unitToBackendPayload,
@@ -30,6 +30,9 @@ import {
 } from './lib/backendAdapters.js';
 import { AppContext } from './context/AppContext.jsx';
 import CustomScrollbarStyles from './components/ui/CustomScrollbarStyles.jsx';
+import LoadingSpinner from "./components/ui/LoadingSpinner.jsx";
+import ErrorState from "./components/ui/ErrorState.jsx";
+import ErrorBoundary from "./components/ui/ErrorBoundary.jsx";
 import Sidebar from './components/layout/Sidebar.jsx';
 import Topbar from './components/layout/Topbar.jsx';
 import LoginPage from './pages/LoginPage.jsx';
@@ -58,6 +61,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState(null);
+  const [dataStatus, setDataStatus] = useState("loading"); // loading | ready | error
+  const [dataError, setDataError] = useState("");
 
   // Login
   const [loginUser, setLoginUser] = useState('');
@@ -117,45 +122,37 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      let loaded = null;
-      try { const raw = localStorage.getItem(DB_KEY); if (raw) loaded = JSON.parse(raw); } catch {}
-      if (!loaded || !loaded.iphone_units) loaded = await buildSeedDatabase();
-      if (loaded.settings) {
-        const ps = loaded.settings.profitSplit;
-        const legacyDefault = ps && Number(ps.founder) === 40 && Number(ps.investor) === 40 && Number(ps.coreTeam || 0) === 0 && Number(ps.companyCash) === 20;
-        loaded.settings.profitSplit = normalizeProfitSplit(legacyDefault ? DEFAULT_PROFIT_SPLIT : ps);
+      let restored = null;
+      if (localStorage.getItem("access_token")) {
+        try {
+          restored = adaptBackendUser(await authAPI.me());
+        } catch (err) {
+          if (!err?.response) setLoginErr("Tidak dapat terhubung ke server.");
+        }
       }
       if (!alive) return;
-      setDb(loaded);
-      try { localStorage.setItem(DB_KEY, JSON.stringify(loaded)); } catch {}
+      const initial = buildInitialDatabase();
+      saveLocal(initial);
       try {
-        const s = localStorage.getItem(SESSION_KEY);
-        const hasToken = !!localStorage.getItem('access_token');
-        if (hasToken) {
-          try {
-            const me = await authAPI.me();
-            const mapped = adaptBackendUser(me, loaded.users);
-            if (mapped && alive) {
-              setUser(mapped);
-              setActiveTab(mapped.role === 'seller' ? 'stock' : 'dashboard');
-              return;
-            }
-          } catch {}
-        }
-        if (s) {
-          const found = loaded.users.find(u => u.id === JSON.parse(s).id && u.active);
-          if (found) { setUser(found); setActiveTab(found.role === 'seller' ? 'stock' : 'dashboard'); }
-        }
+        localStorage.removeItem(DB_KEY);
+        localStorage.removeItem(SESSION_KEY);
       } catch {}
+      setDb(initial);
+      if (restored) {
+        setUser(restored);
+        setActiveTab(restored.role === "seller" ? "stock" : "dashboard");
+      }
     })();
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+    };
   }, []);
 
   const updateDb = useCallback((updater) => {
     setDb(prev => {
       if (!prev) return prev;
       const next = typeof updater === 'function' ? updater(prev) : updater;
-      try { localStorage.setItem(DB_KEY, JSON.stringify(next)); } catch {}
+      saveLocal(next);
       return next;
     });
   }, []);
@@ -191,11 +188,10 @@ export default function App() {
     const transactions = txRes && Array.isArray(txRes.items)
       ? txRes.items.map(cashTransactionFromBackend)
       : null;
-    updateDb(prev => ({
+    updateDb((prev) => ({
       ...prev,
       iphone_units: units,
       sales,
-      isDemoMode: false,
       ...(users ? { users } : {}),
       ...(suppliers ? { suppliers } : {}),
       ...(customers ? { customers, _backend_customers: true } : {}),
@@ -205,12 +201,26 @@ export default function App() {
     }));
   }, [updateDb]);
 
-  const userId = user?.id;
-  useEffect(() => {
-    if (!userId) return;
-    loadBackendData(user.role).catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+ const userId = user?.id;
+ const userRole = user?.role;
+
+ const fetchInitialData = useCallback(async () => {
+   if (!userId) return;
+   setDataStatus("loading");
+   try {
+     await loadBackendData(userRole);
+     if (userRole === "seller")
+       updateDb((prev) => ({ ...prev, users: [user] }));
+     setDataStatus("ready");
+   } catch (err) {
+     setDataError(getApiErrorMessage(err, "Gagal memuat data."));
+     setDataStatus("error");
+   }
+ }, [userId, userRole, user, loadBackendData, updateDb]);
+
+ useEffect(() => {
+   fetchInitialData();
+ }, [fetchInitialData]);
 
   const addAudit = useCallback((action, detail) => {
     updateDb(prev => ({
@@ -302,43 +312,14 @@ export default function App() {
     }).sort((a, b) => b.margin - a.margin);
   }, [db]);
 
-  // Automated Self-Test QC Suite (incl. Regular Seller vs Core Team Isolation!)
-  const selfTests = useMemo(() => {
-    if (!db || !metrics) return [];
-    const raka = db.users.find(u => u.username === 'raka');
-    const alvin = db.users.find(u => u.username === 'alvin');
-    const rakaUnits = apiService.getUnitsForUser(raka, db.iphone_units, perms);
-    const alvinUnits = apiService.getUnitsForUser(alvin, db.iphone_units, perms);
-    const interUnit = db.iphone_units.find(u => u.category === 'Inter' && !u.is_deleted);
-    const rakaSellInter = interUnit ? apiService.assertCanSellUnit(raka, interUnit, perms) : { status: 403 };
-    const zeroLeakAlvin = alvinUnits.every(u => !('capital_cost' in u) && !('supplier_id' in u) && !('initial_margin' in u));
-    const rakaNoInternal = rakaUnits.every(u => OFFICIAL_CATEGORIES.includes(u.category));
-    const alvinHasAll4 = ALL_CATEGORIES.every(c => alvinUnits.some(u => u.category === c));
-    const luhnOk = db.iphone_units.every(u => analyzeImeiLuhn(u.imei_1).valid);
-    const uniqueOk = new Set(db.iphone_units.map(u => u.imei_1)).size === db.iphone_units.length;
-    const bankCashOnly = db.cash_accounts.every(a => ['BANK', 'CASH', 'RESERVE'].includes(a.type));
-
-    return [
-      { name: 'Raka (Regular Seller) = 0 unit Inter & 0 WiFi Only', pass: rakaNoInternal, detail: `${rakaUnits.length} unit resmi` },
-      { name: 'Raka mencoba jual unit Inter → 403 Forbidden', pass: rakaSellInter.status === 403, detail: `HTTP ${rakaSellInter.status}` },
-      { name: 'Alvin (Core Team) melihat semua 4 kategori', pass: alvinHasAll4, detail: `${alvinUnits.length} unit (4 kat)` },
-      { name: 'Alvin Zero Leakage (tanpa Modal/Margin/Supplier)', pass: zeroLeakAlvin, detail: 'DTO Clean' },
-      { name: 'Rekonsiliasi Aset Demo = Rp130.000.000', pass: metrics.totalEquity === 130000000, detail: formatRp(metrics.totalEquity) },
-      { name: 'Margin Toko = Rp30.000.000 (Core 16jt + Reg 14jt)', pass: metrics.margin === 30000000 && metrics.coreMargin === 16000000 && metrics.regMargin === 14000000, detail: formatRp(metrics.margin) },
-      { name: '100% IMEI Valid Rumus 5-Langkah Luhn & Unik', pass: luhnOk && uniqueOk, detail: `${db.iphone_units.length} IMEI` },
-      { name: 'Rekening strictly BANK & CASH (Zero QRIS/E-Wallet)', pass: bankCashOnly, detail: 'OK' },
-    ];
-  }, [db, metrics, perms]);
-
   const handleLogin = async (e) => {
     e.preventDefault(); setLoginErr('');
     if (!db) return;
     try {
       const { user: backendUser } = await authAPI.login(loginUser.trim(), loginPass);
-      const mapped = adaptBackendUser(backendUser, db.users);
+      const mapped = adaptBackendUser(backendUser);
       if (!mapped) return setLoginErr('Gagal memetakan user.');
       setUser(mapped);
-      try { localStorage.setItem(SESSION_KEY, JSON.stringify({ id: mapped.id })); } catch {}
       setActiveTab(mapped.role === 'seller' ? 'stock' : 'dashboard');
       notify(`Selamat datang, ${mapped.name}!`);
     } catch (err) {
@@ -363,9 +344,12 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    setDataStatus("loading");
+    try {
+      await authAPI.logout();
+    } catch {}
+    setDb(buildInitialDatabase());
     setUser(null);
-    try { localStorage.removeItem(SESSION_KEY); } catch {}
-    try { await authAPI.logout(); } catch {}
   };
 
   const handlePosSubmit = async (e) => {
@@ -419,8 +403,10 @@ export default function App() {
       await cashAPI.createTransaction({
         date: new Date().toISOString(),
         type: txForm.type,
-        category: txForm.category || 'Operasional',
-        account_id: txForm.account_id,
+        category: txForm.category || "Operasional",
+        account_id:
+          db.cash_accounts.find((a) => a.id === txForm.account_id)?.id ??
+          db.cash_accounts[0]?.id,
         amount,
         note: txForm.note || undefined,
       });
@@ -727,7 +713,7 @@ export default function App() {
     simMargin, setSimMargin, simInstallment, setSimInstallment, simCoreEnabled, setSimCoreEnabled,
     txForm, setTxForm, masterModal, setMasterModal, purchaseModal, setPurchaseModal, purchaseDetailModal, setPurchaseDetailModal,
     notify, updateDb, addAudit, isSuperAdmin, isAdmin, isSeller, isCoreTeam, isRegularSeller, perms,
-    roleUnits, coreCounts, filteredStock, trashUnits, metrics, sellerStats, selfTests,
+    roleUnits, coreCounts, filteredStock, trashUnits, metrics, sellerStats,
     navItems, posUnits, selectedPosUnit, canExport, canViewQc,
     bgMain, card, subText, inputCls,
     handlePosSubmit, handleVerifySale, handleToggleSellerGroup, handleSoftDelete, handleRestoreUnit,
@@ -739,47 +725,120 @@ export default function App() {
     <AppContext.Provider value={appContextValue}>
       <div className={`min-h-screen flex ${bgMain} ag-scroll`}>
         <CustomScrollbarStyles dark={dark} />
-        <Sidebar navItems={navItems} activeTab={activeTab} setActiveTab={setActiveTab} sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} dark={dark} user={user} isSuperAdmin={isSuperAdmin} isAdmin={isAdmin} handleLogout={handleLogout} />
+        <Sidebar
+          navItems={navItems}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          sidebarOpen={sidebarOpen}
+          setSidebarOpen={setSidebarOpen}
+          dark={dark}
+          user={user}
+          isSuperAdmin={isSuperAdmin}
+          isAdmin={isAdmin}
+          handleLogout={handleLogout}
+        />
         <div className="flex-1 min-w-0 flex flex-col">
-          <Topbar activeTab={activeTab} isRegularSeller={isRegularSeller} isCoreTeam={isCoreTeam} navItems={navItems} dark={dark} setDark={setDark} setSidebarOpen={setSidebarOpen} />
+          <Topbar
+            activeTab={activeTab}
+            isRegularSeller={isRegularSeller}
+            isCoreTeam={isCoreTeam}
+            navItems={navItems}
+            dark={dark}
+            setDark={setDark}
+            setSidebarOpen={setSidebarOpen}
+          />
           <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto space-y-5">
-            {activeTab === 'dashboard' && !isSeller && <DashboardPage />}
-            {activeTab === 'stock' && <StockPage />}
-            {activeTab === 'master' && !isSeller && <MasterDataPage />}
-            {activeTab === 'pos' && <PosPage />}
-            {activeTab === 'history' && isSeller && <SellerHistoryPage />}
-            {activeTab === 'purchasing' && !isSeller && <PurchasingPage />}
-            {activeTab === 'sellers' && !isSeller && <SellersPage />}
-            {activeTab === 'finance' && !isSeller && <FinancePage />}
-            {activeTab === 'reports' && !isSeller && <ReportsPage />}
-            {activeTab === 'system' && !isSeller && <SystemPage />}
-          </main>
+            {dataStatus === "loading" && <LoadingSpinner />}
+            {dataStatus === "error" && (
+              <ErrorState message={dataError} onRetry={fetchInitialData} />
+            )}
+            {dataStatus === "ready" && (
+              <ErrorBoundary key={activeTab}>
+                {activeTab === "dashboard" && !isSeller && <DashboardPage />}
+                {activeTab === "stock" && <StockPage />}
+                {activeTab === "master" && !isSeller && <MasterDataPage />}
+                {activeTab === "pos" && <PosPage />}
+                {activeTab === "history" && isSeller && <SellerHistoryPage />}
+                {activeTab === "purchasing" && !isSeller && <PurchasingPage />}
+                {activeTab === "sellers" && !isSeller && <SellersPage />}
+                {activeTab === "finance" && !isSeller && <FinancePage />}
+                {activeTab === "reports" && !isSeller && <ReportsPage />}
+                {activeTab === "system" && !isSeller && <SystemPage />}
+              </ErrorBoundary>
+            )}
+          </main> 
         </div>
         {detailUnit && (
-          <UnitDetailModal detailUnit={detailUnit} onClose={() => setDetailUnit(null)} card={card} isRegularSeller={isRegularSeller} />
+          <UnitDetailModal
+            detailUnit={detailUnit}
+            onClose={() => setDetailUnit(null)}
+            card={card}
+            isRegularSeller={isRegularSeller}
+          />
         )}
         {unitModalOpen && (
-          <UnitFormModal dark={dark} inputCls={inputCls} card={card} editingUnit={editingUnit} existingUnits={db.iphone_units} isSeller={isSeller}
-            onClose={() => { setUnitModalOpen(false); setEditingUnit(null); }}
+          <UnitFormModal
+            dark={dark}
+            inputCls={inputCls}
+            card={card}
+            editingUnit={editingUnit}
+            existingUnits={db.iphone_units}
+            isSeller={isSeller}
+            onClose={() => {
+              setUnitModalOpen(false);
+              setEditingUnit(null);
+            }}
             onSave={handleSaveUnit}
           />
         )}
         {masterModal && (
-          <MasterEntityModal dark={dark} inputCls={inputCls} card={card} type={masterModal.type} item={masterModal.item} existingUsers={db.users}
+          <MasterEntityModal
+            dark={dark}
+            inputCls={inputCls}
+            card={card}
+            type={masterModal.type}
+            item={masterModal.item}
+            existingUsers={db.users}
             onClose={() => setMasterModal(null)}
-            onSave={async (payload) => { await handleSaveMaster(masterModal.type, payload, masterModal.item); setMasterModal(null); }}
+            onSave={async (payload) => {
+              await handleSaveMaster(
+                masterModal.type,
+                payload,
+                masterModal.item,
+              );
+              setMasterModal(null);
+            }}
           />
         )}
         {purchaseModal && (
-          <PurchaseFormModal dark={dark} inputCls={inputCls} card={card} item={purchaseModal.item} suppliers={db.suppliers} existingPurchases={db.purchases}
+          <PurchaseFormModal
+            dark={dark}
+            inputCls={inputCls}
+            card={card}
+            item={purchaseModal.item}
+            suppliers={db.suppliers}
+            existingPurchases={db.purchases}
             onClose={() => setPurchaseModal(null)}
-            onSave={(payload) => { handleSavePurchase(payload, purchaseModal.item); setPurchaseModal(null); }}
+            onSave={(payload) => {
+              handleSavePurchase(payload, purchaseModal.item);
+              setPurchaseModal(null);
+            }}
           />
         )}
         {purchaseDetailModal && (
-          <PurchaseDetailModal purchase={purchaseDetailModal.purchase} onClose={() => setPurchaseDetailModal(null)} onRefresh={() => loadBackendData(user.role)} />
+          <PurchaseDetailModal
+            purchase={purchaseDetailModal.purchase}
+            onClose={() => setPurchaseDetailModal(null)}
+            onRefresh={() => loadBackendData(user.role)}
+          />
         )}
-        {toast && <div className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xl ${toast.type === 'error' ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white'}`}>{toast.msg}</div>}
+        {toast && (
+          <div
+            className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xl ${toast.type === "error" ? "bg-red-600 text-white" : "bg-emerald-600 text-white"}`}
+          >
+            {toast.msg}
+          </div>
+        )}
       </div>
     </AppContext.Provider>
   );
