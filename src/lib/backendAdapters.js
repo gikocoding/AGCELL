@@ -72,6 +72,20 @@ export function unitFromBackend(u) {
   };
 }
 
+export function settingsFromBackend(s) {
+  return {
+    storeName: s.store_name,
+    tagline: s.tagline,
+    storeAddress: s.store_address,
+    storePhone: s.store_phone,
+    unitWarrantyDays: s.unit_warranty_days,
+    monthlyInstallment: Number(s.monthly_installment),
+    coreTeamSplitEnabled: s.core_team_split_enabled,
+    profitSplit: s.profitSplit,
+    reserveSafeThreshold: Number(s.reserve_safe_threshold),
+  };
+}
+
 export function unitToBackendPayload(p) {
   const out = {};
   const put = (k, v) => {

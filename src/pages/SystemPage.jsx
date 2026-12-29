@@ -4,7 +4,7 @@ import { formatDateTime } from '../lib/format.js';
 import { AppContext } from '../context/AppContext.jsx';
 
 export default function SystemPage() {
-  const { dark, db, systemSubTab, setSystemSubTab, notify, updateDb, isSuperAdmin, perms, canViewQc, card } = useContext(AppContext);
+  const { dark, db, systemSubTab, setSystemSubTab, handleSavePermission, notify, updateDb, isSuperAdmin, perms, canViewQc, card } = useContext(AppContext);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
@@ -90,12 +90,7 @@ export default function SystemPage() {
                 type="checkbox"
                 disabled={!isSuperAdmin}
                 checked={!!perms[k]}
-                onChange={(e) =>
-                  updateDb((p) => ({
-                    ...p,
-                    permissions: { ...p.permissions, [k]: e.target.checked },
-                  }))
-                }
+                onChange={(e) => handleSavePermission(k, e.target.checked)}
                 className="accent-[#D4AF37] w-4 h-4"
               />
             </label>

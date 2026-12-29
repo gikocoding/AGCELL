@@ -22,6 +22,7 @@ export default function ProfitSplitEditor({ profitSplit, defaultBase, isSuperAdm
   const [pct, setPct] = useState(initSplit);
   const [base, setBase] = useState(initBase);
   const [nominal, setNominal] = useState(() => toNominal(initSplit, initBase));
+  const [status, setStatus] = useState("");
 
   const effectivePct = mode === 'percent'
     ? pct
@@ -74,7 +75,7 @@ export default function ProfitSplitEditor({ profitSplit, defaultBase, isSuperAdm
     setNominal(toNominal(d, base));
   };
 
-  const handleSave = () => {
+  const  handleSave = async () => {
     if (!isSuperAdmin || !isValid) return;
     let finalPct;
     if (mode === 'percent') {
@@ -92,7 +93,14 @@ export default function ProfitSplitEditor({ profitSplit, defaultBase, isSuperAdm
         companyCash: base > 0 ? +((Number(nominal.companyCash) || 0) / base * 100).toFixed(4) : 0,
       };
     }
-    onSave(finalPct);
+   setStatus('Menyimpan...');
+    try {
+      await onSave(finalPct);
+      setStatus('Tersimpan ✓');
+    } catch (err) {
+      console.error(err);
+      setStatus('Gagal menyimpan, cek console');
+    }
   };
 
   const numFieldCls = `w-full px-3 py-2 rounded-xl text-xs font-mono font-semibold outline-none disabled:opacity-50 ${inputCls}`;
@@ -101,68 +109,159 @@ export default function ProfitSplitEditor({ profitSplit, defaultBase, isSuperAdm
     <div className={`p-5 rounded-2xl ${card} space-y-4`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h4 className="font-black text-sm text-[#D4AF37]">Pengaturan Bagi Hasil AG CELL</h4>
-          <p className={`text-[11px] ${subText} mt-0.5`}>Atur porsi Founder, Investor, Core Team, dan Kas Perusahaan dalam bentuk persentase atau nominal. Berlaku untuk simulator & perhitungan bagi hasil.</p>
+          <h4 className="font-black text-sm text-[#D4AF37]">
+            Pengaturan Bagi Hasil AG CELL
+          </h4>
+          <p className={`text-[11px] ${subText} mt-0.5`}>
+            Atur porsi Founder, Investor, Core Team, dan Kas Perusahaan dalam
+            bentuk persentase atau nominal. Berlaku untuk simulator &
+            perhitungan bagi hasil.
+          </p>
         </div>
         <div className="flex gap-1.5">
-          <button type="button" onClick={() => switchMode('percent')} className={`px-3 py-1.5 rounded-lg text-[11px] font-bold ${mode === 'percent' ? 'bg-[#D4AF37] text-black' : card}`}>Persentase (%)</button>
-          <button type="button" onClick={() => switchMode('nominal')} className={`px-3 py-1.5 rounded-lg text-[11px] font-bold ${mode === 'nominal' ? 'bg-[#D4AF37] text-black' : card}`}>Nominal (Rp)</button>
+          <button
+            type="button"
+            onClick={() => switchMode("percent")}
+            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold ${mode === "percent" ? "bg-[#D4AF37] text-black" : card}`}
+          >
+            Persentase (%)
+          </button>
+          <button
+            type="button"
+            onClick={() => switchMode("nominal")}
+            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold ${mode === "nominal" ? "bg-[#D4AF37] text-black" : card}`}
+          >
+            Nominal (Rp)
+          </button>
         </div>
       </div>
       {!isSuperAdmin && (
-        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs">Hanya Super Admin yang dapat mengubah pengaturan bagi hasil.</div>
+        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs">
+          Hanya Super Admin yang dapat mengubah pengaturan bagi hasil.
+        </div>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label className="block text-[10px] font-bold uppercase tracking-wide opacity-75 mb-1">Dasar Pembagian / Sisa Margin</label>
-          <RupiahInput value={base} onChange={handleBaseChange} dark={dark} className={inputCls} disabled={!isSuperAdmin} />
-          <p className={`text-[10px] ${subText} mt-1`}>Nominal dihitung dari {formatRp(base)} sisa margin.</p>
+          <label className="block text-[10px] font-bold uppercase tracking-wide opacity-75 mb-1">
+            Dasar Pembagian / Sisa Margin
+          </label>
+          <RupiahInput
+            value={base}
+            onChange={handleBaseChange}
+            dark={dark}
+            className={inputCls}
+            disabled={!isSuperAdmin}
+          />
+          <p className={`text-[10px] ${subText} mt-1`}>
+            Nominal dihitung dari {formatRp(base)} sisa margin.
+          </p>
         </div>
-        <div className={`p-3 rounded-xl border ${dark ? 'bg-black/30 border-white/10' : 'bg-zinc-50 border-zinc-200'}`}>
-          <div className={`text-[10px] uppercase ${subText}`}>Total Alokasi</div>
-          {mode === 'percent' ? (
-            <div className={`text-lg font-black ${Math.abs(pctTotal - 100) < 0.1 ? 'text-emerald-400' : 'text-red-400'}`}>{Math.round(pctTotal * 100) / 100}%</div>
+        <div
+          className={`p-3 rounded-xl border ${dark ? "bg-black/30 border-white/10" : "bg-zinc-50 border-zinc-200"}`}
+        >
+          <div className={`text-[10px] uppercase ${subText}`}>
+            Total Alokasi
+          </div>
+          {mode === "percent" ? (
+            <div
+              className={`text-lg font-black ${Math.abs(pctTotal - 100) < 0.1 ? "text-emerald-400" : "text-red-400"}`}
+            >
+              {Math.round(pctTotal * 100) / 100}%
+            </div>
           ) : (
-            <div className={`text-lg font-black ${isValid ? 'text-emerald-400' : 'text-red-400'}`}>{formatRp(nominalTotal)}</div>
+            <div
+              className={`text-lg font-black ${isValid ? "text-emerald-400" : "text-red-400"}`}
+            >
+              {formatRp(nominalTotal)}
+            </div>
           )}
-          <div className={`text-[10px] ${isValid ? 'text-emerald-400' : 'text-red-400'}`}>
-            {isValid ? 'Valid — total sesuai 100% / dasar pembagian.' : (mode === 'percent' ? 'Total persentase harus 100%.' : `Total nominal harus sama dengan ${formatRp(base)}.`)}
+          <div
+            className={`text-[10px] ${isValid ? "text-emerald-400" : "text-red-400"}`}
+          >
+            {isValid
+              ? "Valid — total sesuai 100% / dasar pembagian."
+              : mode === "percent"
+                ? "Total persentase harus 100%."
+                : `Total nominal harus sama dengan ${formatRp(base)}.`}
           </div>
         </div>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {parts.map(p => (
-          <div key={p.key} className={`p-3 rounded-xl border ${dark ? 'bg-black/30 border-white/10' : 'bg-zinc-50 border-zinc-200'} space-y-2`}>
+        {parts.map((p) => (
+          <div
+            key={p.key}
+            className={`p-3 rounded-xl border ${dark ? "bg-black/30 border-white/10" : "bg-zinc-50 border-zinc-200"} space-y-2`}
+          >
             <div className={`text-xs font-black ${p.color}`}>{p.label}</div>
-            {mode === 'percent' ? (
+            {mode === "percent" ? (
               <>
                 <div className="relative flex items-center">
                   <input
-                    type="number" min="0" max="100" step="0.01" disabled={!isSuperAdmin}
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    disabled={!isSuperAdmin}
                     value={Math.round((Number(pct[p.key]) || 0) * 100) / 100}
-                    onChange={e => setPct(prev => ({ ...prev, [p.key]: Number(e.target.value) || 0 }))}
+                    onChange={(e) =>
+                      setPct((prev) => ({
+                        ...prev,
+                        [p.key]: Number(e.target.value) || 0,
+                      }))
+                    }
                     className={numFieldCls}
                   />
-                  <span className="absolute right-3 text-xs font-bold opacity-60 pointer-events-none">%</span>
+                  <span className="absolute right-3 text-xs font-bold opacity-60 pointer-events-none">
+                    %
+                  </span>
                 </div>
-                <div className={`text-[11px] ${subText}`}>≈ <strong className="text-white">{formatRp(effectiveNominal[p.key])}</strong></div>
+                <div className={`text-[11px] ${subText}`}>
+                  ≈{" "}
+                  <strong className="text-white">
+                    {formatRp(effectiveNominal[p.key])}
+                  </strong>
+                </div>
               </>
             ) : (
               <>
                 <RupiahInput
-                  value={nominal[p.key]} disabled={!isSuperAdmin}
-                  onChange={v => setNominal(prev => ({ ...prev, [p.key]: v }))}
-                  dark={dark} className={inputCls}
+                  value={nominal[p.key]}
+                  disabled={!isSuperAdmin}
+                  onChange={(v) =>
+                    setNominal((prev) => ({ ...prev, [p.key]: v }))
+                  }
+                  dark={dark}
+                  className={inputCls}
                 />
-                <div className={`text-[11px] ${subText}`}>≈ <strong className="text-white">{Math.round((Number(effectivePct[p.key]) || 0) * 100) / 100}%</strong></div>
+                <div className={`text-[11px] ${subText}`}>
+                  ≈{" "}
+                  <strong className="text-white">
+                    {Math.round((Number(effectivePct[p.key]) || 0) * 100) / 100}
+                    %
+                  </strong>
+                </div>
               </>
             )}
           </div>
         ))}
       </div>
       <div className="flex flex-wrap justify-end gap-2 pt-1">
-        <button type="button" disabled={!isSuperAdmin} onClick={resetDefault} className="px-4 py-2 rounded-xl border border-white/15 text-xs font-bold disabled:opacity-50">Reset Default (40/40/9/11)</button>
-        <button type="button" disabled={!isSuperAdmin || !isValid} onClick={handleSave} className="px-5 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-bold disabled:opacity-50">Simpan Pengaturan</button>
+        <button
+          type="button"
+          disabled={!isSuperAdmin}
+          onClick={resetDefault}
+          className="px-4 py-2 rounded-xl border border-white/15 text-xs font-bold disabled:opacity-50"
+        >
+          Reset Default (40/40/9/11)
+        </button>
+        <button
+          type="button"
+          disabled={!isSuperAdmin || !isValid}
+          onClick={handleSave}
+          className="px-5 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-bold disabled:opacity-50"
+        >
+          Simpan Pengaturan
+        </button>
       </div>
     </div>
   );

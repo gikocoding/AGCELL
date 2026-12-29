@@ -19,9 +19,25 @@ import {
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getDashboard(query: DashboardQueryDto, user: AuthUser): Promise<DashboardMetrics> {
+  private dateRange(query: ReportQueryDto) {
+    const { start_date, end_date } = query;
+    if (!start_date && !end_date) return undefined;
+    return {
+      ...(start_date && {
+        gte: new Date(`${start_date.slice(0, 10)}T00:00:00+07:00`),
+      }),
+      ...(end_date && {
+        lte: new Date(`${end_date.slice(0, 10)}T23:59:59.999+07:00`),
+      }),
+    };
+  }
+
+  async getDashboard(
+    query: DashboardQueryDto,
+    user: AuthUser,
+  ): Promise<DashboardMetrics> {
     if (user.role === UserRole.SELLER) {
-      throw new ForbiddenException('Seller tidak memiliki akses ke dashboard.');
+      throw new ForbiddenException("Seller tidak memiliki akses ke dashboard.");
     }
 
     const dateFilter: any = {};
@@ -47,36 +63,51 @@ export class ReportsService {
       topSellers,
     ] = await Promise.all([
       this.prisma.phoneUnit.count({ where: { is_deleted: false } }),
-      this.prisma.phoneUnit.count({ where: { status: 'AVAILABLE', is_deleted: false } }),
-      this.prisma.phoneUnit.count({ where: { status: 'SOLD', is_deleted: false } }),
-      this.prisma.phoneUnit.count({ where: { status: 'PENDING', is_deleted: false } }),
-      
+      this.prisma.phoneUnit.count({
+        where: { status: "AVAILABLE", is_deleted: false },
+      }),
+      this.prisma.phoneUnit.count({
+        where: { status: "SOLD", is_deleted: false },
+      }),
+      this.prisma.phoneUnit.count({
+        where: { status: "PENDING", is_deleted: false },
+      }),
+
       this.prisma.phoneUnit.aggregate({
         where: { is_deleted: false },
         _sum: { capital_cost: true },
       }),
-      
+
       this.prisma.phoneUnit.aggregate({
         where: { is_deleted: false },
         _sum: { minimum_price: true },
       }),
 
       this.prisma.sale.count({
-        where: Object.keys(dateFilter).length > 0 ? { created_at: dateFilter } : undefined,
+        where:
+          Object.keys(dateFilter).length > 0
+            ? { created_at: dateFilter }
+            : undefined,
       }),
 
       this.prisma.sale.aggregate({
-        where: Object.keys(dateFilter).length > 0 ? { created_at: dateFilter } : undefined,
+        where:
+          Object.keys(dateFilter).length > 0
+            ? { created_at: dateFilter }
+            : undefined,
         _sum: { actual_selling_price: true },
       }),
 
       this.prisma.sale.aggregate({
-        where: Object.keys(dateFilter).length > 0 ? { created_at: dateFilter } : undefined,
+        where:
+          Object.keys(dateFilter).length > 0
+            ? { created_at: dateFilter }
+            : undefined,
         _sum: { toko_margin: true },
       }),
 
       this.prisma.sale.count({
-        where: { status: 'PENDING' },
+        where: { status: "PENDING" },
       }),
 
       this.prisma.cashAccount.findMany({
@@ -84,11 +115,14 @@ export class ReportsService {
       }),
 
       this.prisma.sale.groupBy({
-        by: ['seller_id', 'seller_name'],
-        where: Object.keys(dateFilter).length > 0 ? { created_at: dateFilter } : undefined,
+        by: ["seller_id", "seller_name"],
+        where:
+          Object.keys(dateFilter).length > 0
+            ? { created_at: dateFilter }
+            : undefined,
         _count: { id: true },
         _sum: { actual_selling_price: true },
-        orderBy: { _count: { id: 'desc' } },
+        orderBy: { _count: { id: "desc" } },
         take: 5,
       }),
     ]);
@@ -105,11 +139,15 @@ export class ReportsService {
         sold: soldUnits,
         pending: pendingUnits,
         total_capital: (totalCapital._sum.capital_cost || BigInt(0)).toString(),
-        total_expected_revenue: (totalExpectedRevenue._sum.minimum_price || BigInt(0)).toString(),
+        total_expected_revenue: (
+          totalExpectedRevenue._sum.minimum_price || BigInt(0)
+        ).toString(),
       },
       sales: {
         total_sales: totalSales,
-        total_revenue: (totalRevenue._sum.actual_selling_price || BigInt(0)).toString(),
+        total_revenue: (
+          totalRevenue._sum.actual_selling_price || BigInt(0)
+        ).toString(),
         total_profit: (totalProfit._sum.toko_margin || BigInt(0)).toString(),
         pending_verification: pendingVerification,
       },
@@ -133,7 +171,7 @@ export class ReportsService {
 
   async getReport(query: ReportQueryDto, user: AuthUser) {
     if (user.role === UserRole.SELLER) {
-      throw new ForbiddenException('Seller tidak memiliki akses ke reports.');
+      throw new ForbiddenException("Seller tidak memiliki akses ke reports.");
     }
 
     switch (query.type) {
@@ -150,11 +188,14 @@ export class ReportsService {
       case ReportType.PURCHASE_SUMMARY:
         return this.getPurchaseReport(query, user);
       default:
-        throw new Error('Unknown report type');
+        throw new Error("Unknown report type");
     }
   }
 
-  private async getInventoryReport(query: ReportQueryDto, user: AuthUser): Promise<InventoryReportItem[]> {
+  private async getInventoryReport(
+    query: ReportQueryDto,
+    user: AuthUser,
+  ): Promise<InventoryReportItem[]> {
     const where: any = { is_deleted: false };
 
     if (query.category) {
@@ -177,7 +218,7 @@ export class ReportsService {
         supplier_name: true,
         created_at: true,
       },
-      orderBy: { created_at: 'desc' },
+      orderBy: { created_at: "desc" },
     });
 
     return units.map((u) => ({
@@ -196,18 +237,13 @@ export class ReportsService {
     }));
   }
 
-  private async getSalesReport(query: ReportQueryDto, user: AuthUser): Promise<SalesReportItem[]> {
+  private async getSalesReport(
+    query: ReportQueryDto,
+    user: AuthUser,
+  ): Promise<SalesReportItem[]> {
     const where: any = {};
 
-    if (query.start_date || query.end_date) {
-      where.created_at = {};
-      if (query.start_date) {
-        where.created_at.gte = new Date(query.start_date);
-      }
-      if (query.end_date) {
-        where.created_at.lte = new Date(query.end_date);
-      }
-    }
+    where.created_at = this.dateRange(query);
 
     if (query.seller_id) {
       where.seller_id = query.seller_id;
@@ -231,9 +267,11 @@ export class ReportsService {
         toko_margin: true,
         seller_spread: true,
         payment_method: true,
+        official_setor: true,
+        
         status: true,
       },
-      orderBy: { created_at: 'desc' },
+      orderBy: { created_at: "desc" },
     });
 
     return sales.map((s) => ({
@@ -249,6 +287,7 @@ export class ReportsService {
       toko_margin: s.toko_margin.toString(),
       seller_spread: s.seller_spread.toString(),
       payment_method: s.payment_method,
+      official_setor: s.official_setor.toString(),
       status: s.status,
     }));
   }
@@ -257,20 +296,12 @@ export class ReportsService {
     query: ReportQueryDto,
     user: AuthUser,
   ): Promise<SellerPerformanceItem[]> {
-    const where: any = {};
+    const where: any = { status: "VERIFIED" };
 
-    if (query.start_date || query.end_date) {
-      where.created_at = {};
-      if (query.start_date) {
-        where.created_at.gte = new Date(query.start_date);
-      }
-      if (query.end_date) {
-        where.created_at.lte = new Date(query.end_date);
-      }
-    }
+    where.created_at = this.dateRange(query);
 
     const grouped = await this.prisma.sale.groupBy({
-      by: ['seller_id', 'seller_name'],
+      by: ["seller_id", "seller_name"],
       where,
       _count: { id: true },
       _sum: {
@@ -280,7 +311,7 @@ export class ReportsService {
       _avg: {
         actual_selling_price: true,
       },
-      orderBy: { _count: { id: 'desc' } },
+      orderBy: { _count: { id: "desc" } },
     });
 
     return grouped.map((g) => ({
@@ -293,8 +324,11 @@ export class ReportsService {
     }));
   }
 
-  private async getProfitSplitReport(query: ReportQueryDto, user: AuthUser): Promise<ProfitSplitItem[]> {
-    const where: any = { status: 'VERIFIED' };
+  private async getProfitSplitReport(
+    query: ReportQueryDto,
+    user: AuthUser,
+  ): Promise<ProfitSplitItem[]> {
+    const where: any = { status: "VERIFIED" };
 
     if (query.start_date || query.end_date) {
       where.created_at = {};
@@ -315,7 +349,7 @@ export class ReportsService {
         model: true,
         toko_margin: true,
       },
-      orderBy: { created_at: 'desc' },
+      orderBy: { created_at: "desc" },
     });
 
     const settings = await this.prisma.appSetting.findFirst();
@@ -337,23 +371,18 @@ export class ReportsService {
         investor_share: Math.floor((margin * profitInvestor) / 100).toString(),
         coo_share: Math.floor((margin * profitCoreTeam) / 100).toString(),
         cto_share: companyCash.toString(),
-        cfo_share: '0',
+        cfo_share: "0",
       };
     });
   }
 
-  private async getCashFlowReport(query: ReportQueryDto, user: AuthUser): Promise<CashFlowItem[]> {
+  private async getCashFlowReport(
+    query: ReportQueryDto,
+    user: AuthUser,
+  ): Promise<CashFlowItem[]> {
     const where: any = {};
 
-    if (query.start_date || query.end_date) {
-      where.date = {};
-      if (query.start_date) {
-        where.date.gte = new Date(query.start_date);
-      }
-      if (query.end_date) {
-        where.date.lte = new Date(query.end_date);
-      }
-    }
+where.date = this.dateRange(query);
 
     const transactions = await this.prisma.cashTransaction.findMany({
       where,
@@ -362,7 +391,7 @@ export class ReportsService {
           select: { name: true },
         },
       },
-      orderBy: { date: 'desc' },
+      orderBy: { date: "desc" },
     });
 
     return transactions.map((t) => ({
@@ -376,18 +405,13 @@ export class ReportsService {
     }));
   }
 
-  private async getPurchaseReport(query: ReportQueryDto, user: AuthUser): Promise<PurchaseReportItem[]> {
+  private async getPurchaseReport(
+    query: ReportQueryDto,
+    user: AuthUser,
+  ): Promise<PurchaseReportItem[]> {
     const where: any = {};
 
-    if (query.start_date || query.end_date) {
-      where.date = {};
-      if (query.start_date) {
-        where.date.gte = new Date(query.start_date);
-      }
-      if (query.end_date) {
-        where.date.lte = new Date(query.end_date);
-      }
-    }
+   where.date = this.dateRange(query);
 
     const purchases = await this.prisma.purchase.findMany({
       where,
@@ -401,7 +425,7 @@ export class ReportsService {
         payable: true,
         status: true,
       },
-      orderBy: { date: 'desc' },
+      orderBy: { date: "desc" },
     });
 
     return purchases.map((p) => ({

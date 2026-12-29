@@ -171,44 +171,47 @@ export class SalesService {
     const sellerSpread =
       dto.actual_selling_price - officialSetor - (dto.extra_cost ?? 0);
 
-    if (isSeller) {
-      const sale = await this.prisma.sale.create({
-        data: {
-          invoice,
-          unit_id: unit.id,
-          model: unit.model,
-          color: unit.color,
-          storage: unit.storage,
-          category: unit.category,
-          imei_1: unit.imei_1,
-          seller_id: user.id,
-          seller_name: user.name,
-          customer_id: dto.customer_id ?? null,
-          capital_cost: unit.capital_cost,
-          official_setor: unit.official_setor,
-          actual_selling_price: BigInt(dto.actual_selling_price),
-          toko_margin: BigInt(tokoMargin),
-          seller_spread: BigInt(sellerSpread),
-          payment_method: dto.payment_method,
-          status,
-          verified_at: null,
-          verified_by: null,
-          notes: dto.notes ?? null,
-          created_at: now,
-        },
-      });
+   if (isSeller) {
+     const sale = await this.prisma.$transaction(async (tx) => {
+       const claimed = await tx.phoneUnit.updateMany({
+         where: {
+           id: unit.id,
+           status: UnitStatus.AVAILABLE,
+           is_deleted: false,
+         },
+         data: { status: UnitStatus.GARANSI },
+       });
+       if (claimed.count === 0) {
+         throw new UnprocessableEntityException("Unit sudah tidak tersedia.");
+       }
 
-      await this.prisma.phoneUnit.update({
-        where: { id: unit.id },
-        data: {
-          status: UnitStatus.PENDING,
-          sold_by: user.id,
-          sold_by_name: user.name,
-        },
-      });
+       return tx.sale.create({
+         data: {
+           invoice,
+           unit_id: unit.id,
+           model: unit.model,
+           color: unit.color,
+           storage: unit.storage,
+           category: unit.category,
+           imei_1: unit.imei_1,
+           seller_id: user.id,
+           seller_name: user.name,
+           customer_id: dto.customer_id ?? null,
+           capital_cost: unit.capital_cost,
+           official_setor: unit.official_setor,
+           actual_selling_price: BigInt(dto.actual_selling_price),
+           toko_margin: BigInt(tokoMargin),
+           seller_spread: BigInt(sellerSpread),
+           payment_method: dto.payment_method,
+           status,
+           notes: dto.notes ?? null,
+           created_at: now,
+         },
+       });
+     });
 
-      return this.sanitizeForSeller(sale);
-    }
+     return this.sanitizeForSeller(sale);
+   }
 
     const warrantyDays = unit.warranty_days;
     const warrantyEndAt = new Date(now.getTime() + warrantyDays * 86_400_000);
@@ -299,6 +302,7 @@ export class SalesService {
     const unit = await this.prisma.phoneUnit.findUnique({
       where: { id: sale.unit_id },
     });
+
     if (!unit) {
       throw new NotFoundException('Unit tidak ditemukan.');
     }
@@ -308,6 +312,14 @@ export class SalesService {
     const warrantyEndAt = new Date(now.getTime() + warrantyDays * 86_400_000);
 
     const result = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.sale.updateMany({
+        where: { id, status: SaleStatus.PENDING },
+        data: { status: SaleStatus.VERIFIED },
+      });
+      if (claimed.count === 0) {
+        throw new UnprocessableEntityException("Sale sudah diproses.");
+      }
+
       const updated = await tx.sale.update({
         where: { id },
         data: {
@@ -375,6 +387,16 @@ export class SalesService {
     });
 
     const result = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.sale.updateMany({
+        where: { id, status: sale.status },
+        data: { status: SaleStatus.CANCELLED },
+      });
+      if (claimed.count === 0) {
+        throw new UnprocessableEntityException(
+          "Status sale sudah berubah, muat ulang.",
+        );
+      }
+      
       const updated = await tx.sale.update({
         where: { id },
         data: {

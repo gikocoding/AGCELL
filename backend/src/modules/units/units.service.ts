@@ -48,6 +48,7 @@ export class UnitsService {
 
   private toResponse(unit: PhoneUnit, user: AuthUser): UnitResponse {
     if (user.role === UserRole.SELLER) {
+      
       return this.sanitizeForSeller(unit);
     }
     return unit as unknown as AdminUnitResponseDto;
@@ -301,26 +302,7 @@ export class UnitsService {
     }
 
     if (user.role === UserRole.SELLER) {
-      if (existing.visibility !== UnitVisibility.TAMPIL_KE_SELLER) {
-        throw new ForbiddenException('Akses ditolak: Unit khusus Admin.');
-      }
-      if (
-        user.sellerGroup === 'REGULAR_SELLER' &&
-        !OFFICIAL_CATEGORIES.includes(existing.category)
-      ) {
-        throw new ForbiddenException(
-          'Akses ditolak: Seller Reguler hanya dapat mengakses unit resmi.',
-        );
-      }
-      if (
-        dto.status &&
-        dto.status !== UnitStatus.PENDING &&
-        dto.status !== UnitStatus.AVAILABLE
-      ) {
-        throw new ForbiddenException(
-          'Seller hanya dapat mengubah status ke PENDING atau AVAILABLE.',
-        );
-      }
+      throw new ForbiddenException("Seller tidak boleh mengubah unit.");
     }
 
     const updateData: Prisma.PhoneUnitUpdateInput = {};

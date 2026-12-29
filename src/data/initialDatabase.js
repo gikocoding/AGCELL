@@ -2,7 +2,6 @@ import { DEFAULT_PERMISSIONS, DB_KEY } from "../constants/index.js";
 import { addDaysIso } from "../lib/format.js";
 import {
   DEFAULT_PROFIT_SPLIT,
-  normalizeProfitSplit,
 } from "../lib/profitSplit.js";
 
 // Sementara: hanya data yang belum punya endpoint backend yang disimpan lokal
@@ -37,23 +36,21 @@ const read = (key) => {
   }
 };
 
-export function saveLocal({ settings, permissions, installments, audit_logs }) {
+export function saveLocal({ installments, audit_logs }) {
   try {
     localStorage.setItem(
       LOCAL_KEY,
-      JSON.stringify({ settings, permissions, installments, audit_logs }),
+      JSON.stringify({ installments, audit_logs }),
     );
   } catch {}
 }
 
 export function buildInitialDatabase() {
-  const saved = read(LOCAL_KEY) || read(DB_KEY) || {}; // DB_KEY: pindahkan data lama sekali saja
-  const settings = { ...DEFAULT_SETTINGS, ...saved.settings };
-  settings.profitSplit = normalizeProfitSplit(settings.profitSplit);
+  const saved = read(LOCAL_KEY) || read(DB_KEY) || {};
 
   return {
-    settings,
-    permissions: saved.permissions || { ...DEFAULT_PERMISSIONS },
+    settings: { ...DEFAULT_SETTINGS },
+    permissions: { ...DEFAULT_PERMISSIONS },
     installments: saved.installments || defaultInstallments(),
     audit_logs: saved.audit_logs || [],
     users: [],

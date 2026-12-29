@@ -3,19 +3,19 @@ import {
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
-} from '@nestjs/common';
-import type { Purchase } from '@prisma/client';
-import { PurchaseStatus, UserRole } from '@prisma/client';
-import type { AuthUser } from '../../common/types/auth-user';
-import { PrismaService } from '../../database/prisma.service';
-import { paginated } from '../../common/dto/pagination-query.dto';
+} from "@nestjs/common";
+import type { Prisma, Purchase } from "@prisma/client";
+import { PurchaseStatus, UserRole } from "@prisma/client";
+import type { AuthUser } from "../../common/types/auth-user";
+import { PrismaService } from "../../database/prisma.service";
+import { paginated } from "../../common/dto/pagination-query.dto";
 import {
   CreatePurchaseDto,
   AddUnitToPurchaseDto,
   UpdatePurchaseDto,
   PurchasesQueryDto,
   PayPurchaseDto,
-} from './dto/purchase.dto';
+} from "./dto/purchase.dto";
 
 @Injectable()
 export class PurchasesService {
@@ -23,7 +23,7 @@ export class PurchasesService {
 
   async create(dto: CreatePurchaseDto, user: AuthUser) {
     if (user.role === UserRole.SELLER) {
-      throw new ForbiddenException('Seller tidak memiliki akses ke purchases.');
+      throw new ForbiddenException("Seller tidak memiliki akses ke purchases.");
     }
 
     const supplier = await this.prisma.supplier.findUnique({
@@ -31,11 +31,13 @@ export class PurchasesService {
     });
 
     if (!supplier) {
-      throw new NotFoundException(`Supplier ${dto.supplier_id} tidak ditemukan.`);
+      throw new NotFoundException(
+        `Supplier ${dto.supplier_id} tidak ditemukan.`,
+      );
     }
 
     const count = await this.prisma.purchase.count();
-    const code = `PUR-${new Date().getFullYear()}-${String(count + 1).padStart(4, '0')}`;
+    const code = `PUR-${new Date().getFullYear()}-${String(count + 1).padStart(4, "0")}`;
 
     const purchase = await this.prisma.purchase.create({
       data: {
@@ -56,7 +58,7 @@ export class PurchasesService {
 
   async findAll(query: PurchasesQueryDto, user: AuthUser) {
     if (user.role === UserRole.SELLER) {
-      throw new ForbiddenException('Seller tidak memiliki akses ke purchases.');
+      throw new ForbiddenException("Seller tidak memiliki akses ke purchases.");
     }
 
     const where: any = {};
@@ -81,9 +83,9 @@ export class PurchasesService {
 
     if (query.search) {
       where.OR = [
-        { code: { contains: query.search, mode: 'insensitive' } },
-        { supplier_name: { contains: query.search, mode: 'insensitive' } },
-        { note: { contains: query.search, mode: 'insensitive' } },
+        { code: { contains: query.search, mode: "insensitive" } },
+        { supplier_name: { contains: query.search, mode: "insensitive" } },
+        { note: { contains: query.search, mode: "insensitive" } },
       ];
     }
 
@@ -92,7 +94,7 @@ export class PurchasesService {
         where,
         skip: query.skip,
         take: query.limit,
-        orderBy: [{ date: 'desc' }, { created_at: 'desc' }],
+        orderBy: [{ date: "desc" }, { created_at: "desc" }],
       }),
       this.prisma.purchase.count({ where }),
     ]);
@@ -104,7 +106,7 @@ export class PurchasesService {
 
   async findOne(id: string, user: AuthUser) {
     if (user.role === UserRole.SELLER) {
-      throw new ForbiddenException('Seller tidak memiliki akses ke purchases.');
+      throw new ForbiddenException("Seller tidak memiliki akses ke purchases.");
     }
 
     const purchase = await this.prisma.purchase.findUnique({
@@ -126,7 +128,7 @@ export class PurchasesService {
     });
 
     if (!purchase) {
-      throw new NotFoundException('Purchase tidak ditemukan.');
+      throw new NotFoundException("Purchase tidak ditemukan.");
     }
 
     return {
@@ -146,7 +148,9 @@ export class PurchasesService {
 
   async update(id: string, dto: UpdatePurchaseDto, user: AuthUser) {
     if (user.role !== UserRole.SUPER_ADMIN) {
-      throw new ForbiddenException('Hanya Super Admin yang dapat update purchase.');
+      throw new ForbiddenException(
+        "Hanya Super Admin yang dapat update purchase.",
+      );
     }
 
     const existing = await this.prisma.purchase.findUnique({
@@ -154,7 +158,7 @@ export class PurchasesService {
     });
 
     if (!existing) {
-      throw new NotFoundException('Purchase tidak ditemukan.');
+      throw new NotFoundException("Purchase tidak ditemukan.");
     }
 
     const updated = await this.prisma.purchase.update({
@@ -169,7 +173,9 @@ export class PurchasesService {
 
   async delete(id: string, user: AuthUser) {
     if (user.role !== UserRole.SUPER_ADMIN) {
-      throw new ForbiddenException('Hanya Super Admin yang dapat delete purchase.');
+      throw new ForbiddenException(
+        "Hanya Super Admin yang dapat delete purchase.",
+      );
     }
 
     const purchase = await this.prisma.purchase.findUnique({
@@ -178,7 +184,7 @@ export class PurchasesService {
     });
 
     if (!purchase) {
-      throw new NotFoundException('Purchase tidak ditemukan.');
+      throw new NotFoundException("Purchase tidak ditemukan.");
     }
 
     if (purchase.units.length > 0) {
@@ -189,12 +195,14 @@ export class PurchasesService {
 
     await this.prisma.purchase.delete({ where: { id } });
 
-    return { message: 'Purchase berhasil dihapus.' };
+    return { message: "Purchase berhasil dihapus." };
   }
 
   async addUnit(purchaseId: string, dto: AddUnitToPurchaseDto, user: AuthUser) {
     if (user.role !== UserRole.SUPER_ADMIN) {
-      throw new ForbiddenException('Hanya Super Admin yang dapat menambah unit ke purchase.');
+      throw new ForbiddenException(
+        "Hanya Super Admin yang dapat menambah unit ke purchase.",
+      );
     }
 
     const purchase = await this.prisma.purchase.findUnique({
@@ -202,7 +210,7 @@ export class PurchasesService {
     });
 
     if (!purchase) {
-      throw new NotFoundException('Purchase tidak ditemukan.');
+      throw new NotFoundException("Purchase tidak ditemukan.");
     }
 
     const unit = await this.prisma.phoneUnit.findUnique({
@@ -210,39 +218,24 @@ export class PurchasesService {
     });
 
     if (!unit) {
-      throw new NotFoundException('Unit tidak ditemukan.');
+      throw new NotFoundException("Unit tidak ditemukan.");
     }
 
     if (unit.batch_id) {
       throw new UnprocessableEntityException(
-        'Unit sudah terkait dengan purchase lain.',
+        "Unit sudah terkait dengan purchase lain.",
       );
     }
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.phoneUnit.update({
-        where: { id: dto.unit_id },
+      const claimed = await tx.phoneUnit.updateMany({
+        where: { id: dto.unit_id, batch_id: null, is_deleted: false },
         data: { batch_id: purchaseId },
       });
-
-      const units = await tx.phoneUnit.findMany({
-        where: { batch_id: purchaseId },
-      });
-
-      const unitCount = units.length;
-      const totalCost = units.reduce(
-        (sum, u) => sum + BigInt(u.capital_cost),
-        BigInt(0),
-      );
-
-      await tx.purchase.update({
-        where: { id: purchaseId },
-        data: {
-          unit_count: unitCount,
-          total_cost: totalCost,
-          payable: totalCost,
-        },
-      });
+      if (claimed.count === 0) {
+        throw new UnprocessableEntityException("Unit tidak bisa ditambahkan.");
+      }
+      await this.recalculate(tx, purchaseId);
     });
 
     return this.findOne(purchaseId, user);
@@ -250,7 +243,9 @@ export class PurchasesService {
 
   async removeUnit(purchaseId: string, unitId: string, user: AuthUser) {
     if (user.role !== UserRole.SUPER_ADMIN) {
-      throw new ForbiddenException('Hanya Super Admin yang dapat remove unit dari purchase.');
+      throw new ForbiddenException(
+        "Hanya Super Admin yang dapat remove unit dari purchase.",
+      );
     }
 
     const unit = await this.prisma.phoneUnit.findUnique({
@@ -258,33 +253,18 @@ export class PurchasesService {
     });
 
     if (!unit || unit.batch_id !== purchaseId) {
-      throw new NotFoundException('Unit tidak ditemukan dalam purchase ini.');
+      throw new NotFoundException("Unit tidak ditemukan dalam purchase ini.");
     }
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.phoneUnit.update({
-        where: { id: unitId },
+      const released = await tx.phoneUnit.updateMany({
+        where: { id: unitId, batch_id: purchaseId },
         data: { batch_id: null },
       });
-
-      const units = await tx.phoneUnit.findMany({
-        where: { batch_id: purchaseId },
-      });
-
-      const unitCount = units.length;
-      const totalCost = units.reduce(
-        (sum, u) => sum + BigInt(u.capital_cost),
-        BigInt(0),
-      );
-
-      await tx.purchase.update({
-        where: { id: purchaseId },
-        data: {
-          unit_count: unitCount,
-          total_cost: totalCost,
-          payable: totalCost,
-        },
-      });
+      if (released.count === 0) {
+        throw new UnprocessableEntityException("Unit sudah dikeluarkan.");
+      }
+      await this.recalculate(tx, purchaseId);
     });
 
     return this.findOne(purchaseId, user);
@@ -292,7 +272,9 @@ export class PurchasesService {
 
   async markReceived(id: string, user: AuthUser) {
     if (user.role !== UserRole.SUPER_ADMIN) {
-      throw new ForbiddenException('Hanya Super Admin yang dapat mark purchase RECEIVED.');
+      throw new ForbiddenException(
+        "Hanya Super Admin yang dapat mark purchase RECEIVED.",
+      );
     }
 
     const purchase = await this.prisma.purchase.findUnique({
@@ -300,10 +282,10 @@ export class PurchasesService {
     });
 
     if (!purchase) {
-      throw new NotFoundException('Purchase tidak ditemukan.');
+      throw new NotFoundException("Purchase tidak ditemukan.");
     }
 
-    if (purchase.status !== PurchaseStatus.ORDERED) {
+    if (purchase.status === PurchaseStatus.RECEIVED) {
       throw new UnprocessableEntityException(
         `Purchase status ${purchase.status} tidak bisa diubah ke RECEIVED.`,
       );
@@ -319,7 +301,9 @@ export class PurchasesService {
 
   async markPaid(id: string, dto: PayPurchaseDto, user: AuthUser) {
     if (user.role !== UserRole.SUPER_ADMIN) {
-      throw new ForbiddenException('Hanya Super Admin yang dapat mark purchase PAID.');
+      throw new ForbiddenException(
+        "Hanya Super Admin yang dapat mark purchase PAID.",
+      );
     }
 
     const purchase = await this.prisma.purchase.findUnique({
@@ -327,24 +311,25 @@ export class PurchasesService {
     });
 
     if (!purchase) {
-      throw new NotFoundException('Purchase tidak ditemukan.');
+      throw new NotFoundException("Purchase tidak ditemukan.");
     }
 
     const amount = BigInt(dto.amount);
 
+    if (amount <= BigInt(0)) {
+      throw new UnprocessableEntityException("Nominal harus lebih dari 0.");
+    }
+
     await this.prisma.$transaction(async (tx) => {
-      const newPayable = purchase.payable - amount;
-
-      await tx.purchase.update({
-        where: { id },
-        data: {
-          payable: newPayable,
-          status: newPayable <= BigInt(0) ? PurchaseStatus.RECEIVED : PurchaseStatus.PARTIAL,
-        },
+      const paid = await tx.purchase.updateMany({
+        where: { id, payable: { gte: amount } },
+        data: { payable: { decrement: amount } },
       });
+      if (paid.count === 0) {
+        throw new UnprocessableEntityException("Nominal melebihi sisa hutang.");
+      }
 
-      const accountId =
-        dto.payment_method === 'CASH' ? 'acc_cash' : 'acc_bca';
+      const accountId = dto.payment_method === "CASH" ? "acc_cash" : "acc_bca";
 
       await tx.cashAccount.update({
         where: { id: accountId },
@@ -354,18 +339,50 @@ export class PurchasesService {
       await tx.cashTransaction.create({
         data: {
           date: new Date(),
-          type: 'OUT',
-          category: 'Pembayaran Pembelian',
+          type: "OUT",
+          category: "Pembayaran Pembelian",
           account_id: accountId,
           amount,
           note: dto.note ?? `Pembayaran ${purchase.code}`,
-          reference_type: 'Purchase',
+          reference_type: "Purchase",
           reference_id: id,
         },
       });
     });
 
     return this.findOne(id, user);
+  }
+
+  private async recalculate(tx: Prisma.TransactionClient, purchaseId: string) {
+    // update ini sekaligus mengunci baris PO sampai transaksi selesai
+    const purchase = await tx.purchase.update({
+      where: { id: purchaseId },
+      data: { updated_at: new Date() },
+    });
+    const paid = purchase.total_cost - purchase.payable;
+
+    const units = await tx.phoneUnit.findMany({
+      where: { batch_id: purchaseId },
+    });
+    const totalCost = units.reduce(
+      (sum, u) => sum + BigInt(u.capital_cost),
+      BigInt(0),
+    );
+
+    if (totalCost < paid) {
+      throw new UnprocessableEntityException(
+        "Total PO jadi lebih kecil dari yang sudah dibayar.",
+      );
+    }
+
+    await tx.purchase.update({
+      where: { id: purchaseId },
+      data: {
+        unit_count: units.length,
+        total_cost: totalCost,
+        payable: totalCost - paid,
+      },
+    });
   }
 
   private toResponse(purchase: Purchase) {

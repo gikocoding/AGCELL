@@ -212,11 +212,11 @@ export const unitsAPI = {
 export const masterAPI = {
   users: {
     getAll: async () => {
-      const response = await api.get('/master/users');
+      const response = await api.get("/master/users");
       return response.data;
     },
     create: async (data) => {
-      const response = await api.post('/master/users', data);
+      const response = await api.post("/master/users", data);
       return response.data;
     },
     update: async (id, data) => {
@@ -228,18 +228,20 @@ export const masterAPI = {
       return response.data;
     },
     toggleSellerGroup: async (id, sellerGroup) => {
-      const response = await api.patch(`/master/users/${id}/seller-group`, { seller_group: sellerGroup });
+      const response = await api.patch(`/master/users/${id}/seller-group`, {
+        seller_group: sellerGroup,
+      });
       return response.data;
     },
   },
 
   suppliers: {
     getAll: async () => {
-      const response = await api.get('/master/suppliers');
+      const response = await api.get("/master/suppliers");
       return response.data;
     },
     create: async (data) => {
-      const response = await api.post('/master/suppliers', data);
+      const response = await api.post("/master/suppliers", data);
       return response.data;
     },
     update: async (id, data) => {
@@ -254,11 +256,11 @@ export const masterAPI = {
 
   customers: {
     getAll: async () => {
-      const response = await api.get('/master/customers');
+      const response = await api.get("/master/customers");
       return response.data;
     },
     create: async (data) => {
-      const response = await api.post('/master/customers', data);
+      const response = await api.post("/master/customers", data);
       return response.data;
     },
     update: async (id, data) => {
@@ -269,6 +271,10 @@ export const masterAPI = {
       const response = await api.delete(`/master/customers/${id}`);
       return response.data;
     },
+  },
+  settings: {
+    get: async () => (await api.get("/master/settings")).data,
+    update: async (data) => (await api.patch("/master/settings", data)).data,
   },
 };
 
@@ -333,6 +339,8 @@ export const reportsAPI = {
   },
 };
 
+
+
 export const purchasesAPI = {
   getAll: async (params = {}) => {
     const response = await api.get('/purchases', { params });
@@ -376,33 +384,6 @@ export const purchasesAPI = {
 
   pay: async (id, data) => {
     const response = await api.patch(`/purchases/${id}/pay`, data);
-    return response.data;
-  },
-};
-
-export const priceApprovalsAPI = {
-  getAll: async (params = {}) => {
-    const response = await api.get('/price-approvals', { params });
-    return response.data;
-  },
-
-  create: async (data) => {
-    const response = await api.post('/price-approvals', data);
-    return response.data;
-  },
-
-  approve: async (id, notes) => {
-    const response = await api.patch(`/price-approvals/${id}/approve`, { resolution_note: notes });
-    return response.data;
-  },
-
-  reject: async (id, notes) => {
-    const response = await api.patch(`/price-approvals/${id}/reject`, { resolution_note: notes });
-    return response.data;
-  },
-
-  cancel: async (id) => {
-    const response = await api.delete(`/price-approvals/${id}`);
     return response.data;
   },
 };

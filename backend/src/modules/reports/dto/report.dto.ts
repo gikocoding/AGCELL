@@ -116,6 +116,7 @@ export interface SalesReportItem {
   toko_margin: string;
   seller_spread: string;
   payment_method: string;
+  official_setor: string;
   status: string;
 }
 

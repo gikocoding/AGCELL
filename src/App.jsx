@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   Award, FileText, History, LayoutDashboard, Settings, ShoppingBag, ShoppingCart, Smartphone, Users, Wallet,
 } from 'lucide-react';
@@ -8,6 +9,7 @@ import {
   OFFICIAL_CATEGORIES, SESSION_KEY, THEME_KEY,
 } from './constants/index.js';
 import { formatRp } from './lib/format.js';
+import { normalizeProfitSplit } from "./lib/profitSplit.js";
 import { analyzeImeiLuhn } from './lib/imei.js';
 import { isCoreTeamUser, isRegularSellerUser, isSimLockedStatus, requiresSimAndActivation } from './lib/unitRules.js';
 import { apiService } from './services/apiService.js';
@@ -26,6 +28,7 @@ import {
   customerFromBackend,
   purchaseFromBackend,
   getApiErrorMessage,
+  settingsFromBackend,
   VISIBILITY_LABEL_TO_ENUM,
 } from './lib/backendAdapters.js';
 import { AppContext } from './context/AppContext.jsx';
@@ -35,22 +38,13 @@ import ErrorState from "./components/ui/ErrorState.jsx";
 import ErrorBoundary from "./components/ui/ErrorBoundary.jsx";
 import Sidebar from './components/layout/Sidebar.jsx';
 import Topbar from './components/layout/Topbar.jsx';
-import LoginPage from './pages/LoginPage.jsx';
-import DashboardPage from './pages/DashboardPage.jsx';
-import StockPage from './pages/StockPage.jsx';
-import MasterDataPage from './pages/MasterDataPage.jsx';
-import PosPage from './pages/PosPage.jsx';
-import SellerHistoryPage from './pages/SellerHistoryPage.jsx';
-import PurchasingPage from './pages/PurchasingPage.jsx';
-import SellersPage from './pages/SellersPage.jsx';
-import FinancePage from './pages/FinancePage.jsx';
-import ReportsPage from './pages/ReportsPage.jsx';
-import SystemPage from './pages/SystemPage.jsx';
+import LoginPage from './pages/LoginPage.jsx';;
 import UnitDetailModal from './components/modals/UnitDetailModal.jsx';
 import UnitFormModal from './components/modals/UnitFormModal.jsx';
 import MasterEntityModal from './components/modals/MasterEntityModal.jsx';
 import PurchaseFormModal from './components/modals/PurchaseFormModal.jsx';
 import PurchaseDetailModal from './components/modals/PurchaseDetailModal.jsx';
+import AppRoutes from "./routes/AppRoutes.jsx";
 
 export default function App() {
   const [dark, setDark] = useState(() => {
@@ -58,8 +52,14 @@ export default function App() {
   });
   const [db, setDb] = useState(null);
   const [user, setUser] = useState(null);
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const activeTab =
+    location.pathname.split("/")[1] ||
+    (user?.role === "seller" ? "stock" : "dashboard");
+  const setActiveTab = useCallback((tab) => navigate(`/${tab}`), [navigate]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [toast, setToast] = useState(null);
   const [dataStatus, setDataStatus] = useState("loading"); // loading | ready | error
   const [dataError, setDataError] = useState("");
@@ -140,7 +140,6 @@ export default function App() {
       setDb(initial);
       if (restored) {
         setUser(restored);
-        setActiveTab(restored.role === "seller" ? "stock" : "dashboard");
       }
     })();
     return () => {
@@ -166,15 +165,41 @@ export default function App() {
 
   const loadBackendData = useCallback(async (role) => {
     const elevated = role === 'super_admin' || role === 'admin';
-    const [unitsRes, salesRes, usersRes, suppliersRes, customersRes, purchasesRes, accountsRes, txRes] = await Promise.all([
-      unitsAPI.getAll({ limit: 100, ...(elevated ? { includeDeleted: true } : {}) }),
+    const [
+      unitsRes,
+      salesRes,
+      usersRes,
+      suppliersRes,
+      customersRes,
+      purchasesRes,
+      accountsRes,
+      txRes,
+      settingsRes,
+    ] = await Promise.all([
+      unitsAPI.getAll({
+        limit: 100,
+        ...(elevated ? { includeDeleted: true } : {}),
+      }),
       salesAPI.getAll({ limit: 100 }),
-      elevated ? masterAPI.users.getAll().catch(() => null) : Promise.resolve(null),
-      elevated ? masterAPI.suppliers.getAll().catch(() => null) : Promise.resolve(null),
+      elevated
+        ? masterAPI.users.getAll().catch(() => null)
+        : Promise.resolve(null),
+      elevated
+        ? masterAPI.suppliers.getAll().catch(() => null)
+        : Promise.resolve(null),
       masterAPI.customers.getAll().catch(() => null),
-      elevated ? purchasesAPI.getAll({ limit: 100 }).catch(() => null) : Promise.resolve(null),
-      elevated ? cashAPI.getAccounts().catch(() => null) : Promise.resolve(null),
-      elevated ? cashAPI.getTransactions({ limit: 100 }).catch(() => null) : Promise.resolve(null),
+      elevated
+        ? purchasesAPI.getAll({ limit: 100 }).catch(() => null)
+        : Promise.resolve(null),
+      elevated
+        ? cashAPI.getAccounts().catch(() => null)
+        : Promise.resolve(null),
+      elevated
+        ? cashAPI.getTransactions({ limit: 100 }).catch(() => null)
+        : Promise.resolve(null),
+      elevated
+        ? masterAPI.settings.get().catch(() => null)
+        : Promise.resolve(null),
     ]);
     const units = (unitsRes.items || []).map(unitFromBackend);
     const sales = (salesRes.items || []).map(saleFromBackend);
@@ -198,6 +223,12 @@ export default function App() {
       ...(purchases ? { purchases } : {}),
       ...(accounts ? { cash_accounts: accounts } : {}),
       ...(transactions ? { cash_transactions: transactions } : {}),
+      ...(settingsRes
+        ? {
+            settings: settingsFromBackend(settingsRes),
+            permissions: settingsRes.permissions,
+          }
+        : {}),
     }));
   }, [updateDb]);
 
@@ -213,6 +244,7 @@ export default function App() {
        updateDb((prev) => ({ ...prev, users: [user] }));
      setDataStatus("ready");
    } catch (err) {
+     console.error(err);
      setDataError(getApiErrorMessage(err, "Gagal memuat data."));
      setDataStatus("error");
    }
@@ -347,6 +379,7 @@ export default function App() {
     setDataStatus("loading");
     try {
       await authAPI.logout();
+      navigate("/", { replace: true });
     } catch {}
     setDb(buildInitialDatabase());
     setUser(null);
@@ -644,19 +677,46 @@ export default function App() {
     notify(markPaid ? `Cicilan ke-${inst.month} ditandai sudah dibayar.` : `Status cicilan ke-${inst.month} dikembalikan ke belum dibayar.`);
   };
 
-  const handleSaveProfitSplit = (split) => {
+  const handleSaveProfitSplit = async (split) => {
     if (!isSuperAdmin) return;
     const clean = normalizeProfitSplit(split);
-    updateDb(prev => ({ ...prev, settings: { ...prev.settings, profitSplit: clean } }));
-    addAudit('PROFIT_SPLIT_UPDATE', `Founder ${clean.founder}% | Investor ${clean.investor}% | Core Team ${clean.coreTeam}% | Kas ${clean.companyCash}%`);
-    notify('Pengaturan bagi hasil diperbarui.');
+    try {
+      const res = await masterAPI.settings.update({ profitSplit: clean });
+      updateDb((prev) => ({ ...prev, settings: settingsFromBackend(res) }));
+      addAudit(
+        "PROFIT_SPLIT_UPDATE",
+        `Founder ${clean.founder}% | Investor ${clean.investor}% | Core Team ${clean.coreTeam}% | Kas ${clean.companyCash}%`,
+      );
+      notify("Pengaturan bagi hasil diperbarui.");
+    } catch (err) {
+      notify(getApiErrorMessage(err, "Gagal menyimpan bagi hasil."), "error");
+    }
   };
 
-  const bgMain = dark ? 'bg-[#0B0B0D] text-zinc-100' : 'bg-[#F8F7F4] text-zinc-900';
-  const card = dark ? 'bg-[#141416] border border-white/10' : 'bg-white border border-zinc-200 shadow-sm';
-  const subText = dark ? 'text-zinc-400' : 'text-zinc-500';
-  const inputCls = dark ? 'bg-black/50 border border-white/15 text-white placeholder-zinc-500 focus:border-[#D4AF37]' : 'bg-white border border-zinc-300 text-zinc-900 focus:border-[#B89328]';
+  const handleSavePermission = async (key, value) => {
+    if (!isSuperAdmin) return;
+    try {
+      const res = await masterAPI.settings.update({
+        permissions: { ...db.permissions, [key]: value },
+      });
+      updateDb((prev) => ({ ...prev, permissions: res.permissions }));
+      notify("Izin diperbarui.");
+    } catch (err) {
+      notify(getApiErrorMessage(err, "Gagal menyimpan izin."), "error");
+    }
+  };
 
+const bgMain = dark
+  ? "bg-[#0C0C0D] text-zinc-100"
+  : "bg-[#F7F7F6] text-zinc-900";
+const card = dark
+  ? "bg-[#131314] border border-white/[0.07]"
+  : "bg-white border border-zinc-200";
+const subText = dark ? "text-zinc-400" : "text-zinc-500";
+const inputCls = dark
+  ? "bg-white/[0.03] border border-white/10 text-white placeholder-zinc-500 focus:border-[#C9A646]"
+  : "bg-white border border-zinc-300 text-zinc-900 focus:border-[#9A7B1F]";
+  
   if (!db) {
     return (
       <div className={`min-h-screen flex items-center justify-center ${bgMain}`}>
@@ -715,7 +775,7 @@ export default function App() {
     notify, updateDb, addAudit, isSuperAdmin, isAdmin, isSeller, isCoreTeam, isRegularSeller, perms,
     roleUnits, coreCounts, filteredStock, trashUnits, metrics, sellerStats,
     navItems, posUnits, selectedPosUnit, canExport, canViewQc,
-    bgMain, card, subText, inputCls,
+    bgMain, card, subText, inputCls, handleSavePermission,
     handlePosSubmit, handleVerifySale, handleToggleSellerGroup, handleSoftDelete, handleRestoreUnit,
     handleBulkUpdate, handleSaveUnit, handleSaveMaster, handleDeleteMaster, handleSavePurchase, handleDeletePurchase,
     handleToggleInstallmentPaid, handleSaveProfitSplit, handleCreateCashTx,
@@ -730,6 +790,7 @@ export default function App() {
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           sidebarOpen={sidebarOpen}
+          collapsed={collapsed}
           setSidebarOpen={setSidebarOpen}
           dark={dark}
           user={user}
@@ -746,6 +807,8 @@ export default function App() {
             dark={dark}
             setDark={setDark}
             setSidebarOpen={setSidebarOpen}
+            collapsed={collapsed}
+            setCollapsed={setCollapsed}
           />
           <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto space-y-5">
             {dataStatus === "loading" && <LoadingSpinner />}
@@ -754,19 +817,10 @@ export default function App() {
             )}
             {dataStatus === "ready" && (
               <ErrorBoundary key={activeTab}>
-                {activeTab === "dashboard" && !isSeller && <DashboardPage />}
-                {activeTab === "stock" && <StockPage />}
-                {activeTab === "master" && !isSeller && <MasterDataPage />}
-                {activeTab === "pos" && <PosPage />}
-                {activeTab === "history" && isSeller && <SellerHistoryPage />}
-                {activeTab === "purchasing" && !isSeller && <PurchasingPage />}
-                {activeTab === "sellers" && !isSeller && <SellersPage />}
-                {activeTab === "finance" && !isSeller && <FinancePage />}
-                {activeTab === "reports" && !isSeller && <ReportsPage />}
-                {activeTab === "system" && !isSeller && <SystemPage />}
+                <AppRoutes isSeller={isSeller} />
               </ErrorBoundary>
             )}
-          </main> 
+          </main>
         </div>
         {detailUnit && (
           <UnitDetailModal

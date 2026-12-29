@@ -154,6 +154,12 @@ export class CashService {
       throw new ForbiddenException('Hanya Super Admin yang dapat delete cash account.');
     }
 
+    if (id === "acc_bca" || id === "acc_cash") {
+      throw new UnprocessableEntityException(
+        "Rekening utama tidak boleh dihapus.",
+      );
+    }
+
     const account = await this.prisma.cashAccount.findUnique({
       where: { id },
     });
@@ -288,6 +294,10 @@ export class CashService {
     }
 
     const amount = BigInt(dto.amount);
+
+    if (amount <= BigInt(0)) {
+      throw new UnprocessableEntityException("Nominal harus lebih dari 0.");
+    }
 
     const result = await this.prisma.$transaction(async (tx) => {
       const transaction = await tx.cashTransaction.create({
