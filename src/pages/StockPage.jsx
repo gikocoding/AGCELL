@@ -1,187 +1,479 @@
-import { useContext } from 'react';
-import { BadgeCheck, Edit3, Eye, Plus, Search, Trash2 } from 'lucide-react';
-import { INTERNAL_CATEGORIES, UNIT_STATUSES } from '../constants/index.js';
-import { SERIES_LIST } from '../data/appleCatalog.js';
-import { formatRp, daysRemaining } from '../lib/format.js';
-import { getSellerAccessBadge, isSimLockedStatus, requiresSimAndActivation } from '../lib/unitRules.js';
-import ColorSwatch from '../components/ui/ColorSwatch.jsx';
-import PhoneColorPreview from '../components/ui/PhoneColorPreview.jsx';
-import SearchableModelDropdown from '../components/ui/SearchableModelDropdown.jsx';
-import StatusBadge from '../components/ui/StatusBadge.jsx';
-import { AppContext } from '../context/AppContext.jsx';
+import { useContext, useState } from "react";
+import {
+  Edit3,
+  Eye,
+  LayoutGrid,
+  List,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { INTERNAL_CATEGORIES, UNIT_STATUSES } from "../constants/index.js";
+import { SERIES_LIST } from "../data/appleCatalog.js";
+import { formatRp, daysRemaining } from "../lib/format.js";
+import {
+  getSellerAccessBadge,
+  isSimLockedStatus,
+  requiresSimAndActivation,
+} from "../lib/unitRules.js";
+import ColorSwatch from "../components/ui/ColorSwatch.jsx";
+import PhoneColorPreview from "../components/ui/PhoneColorPreview.jsx";
+import SearchableModelDropdown from "../components/ui/SearchableModelDropdown.jsx";
+import StatusBadge from "../components/ui/StatusBadge.jsx";
+import { AppContext } from "../context/AppContext.jsx";
 
 export default function StockPage() {
-  const { dark, db, coreViewTab, setCoreViewTab, stockSubTab, setStockSubTab, stockSearch, setStockSearch, stockSeriesFilter, setStockSeriesFilter, stockModelFilter, setStockModelFilter, stockCatFilter, setStockCatFilter, stockStatusFilter, setStockStatusFilter, stockSimFilter, setStockSimFilter, bulkIds, setBulkIds, setUnitModalOpen, setEditingUnit, setDetailUnit, updateDb, isSuperAdmin, isSeller, isCoreTeam, isRegularSeller, perms, roleUnits, coreCounts, filteredStock, trashUnits, card, subText, inputCls, handleSoftDelete, handleRestoreUnit, handleBulkUpdate } = useContext(AppContext);
+  const {
+    dark,
+    db,
+    coreViewTab,
+    setCoreViewTab,
+    stockSubTab,
+    setStockSubTab,
+    stockSearch,
+    setStockSearch,
+    stockSeriesFilter,
+    setStockSeriesFilter,
+    stockModelFilter,
+    setStockModelFilter,
+    stockCatFilter,
+    setStockCatFilter,
+    stockStatusFilter,
+    setStockStatusFilter,
+    stockSimFilter,
+    setStockSimFilter,
+    bulkIds,
+    setBulkIds,
+    setUnitModalOpen,
+    setEditingUnit,
+    setDetailUnit,
+    updateDb,
+    isSuperAdmin,
+    isSeller,
+    isCoreTeam,
+    isRegularSeller,
+    perms,
+    roleUnits,
+    coreCounts,
+    filteredStock,
+    trashUnits,
+    card,
+    subText,
+    inputCls,
+    handleSoftDelete,
+    handleRestoreUnit,
+    handleBulkUpdate,
+  } = useContext(AppContext);
+
+  const [view, setView] = useState(() => {
+    try {
+      return localStorage.getItem("ag_stock_view") || "row";
+    } catch {
+      return "row";
+    }
+  });
+  const changeView = (next) => {
+    setView(next);
+    try {
+      localStorage.setItem("ag_stock_view", next);
+    } catch {}
+  };
+  const isGrid = view === "grid";
+
+  const line = dark ? "border-white/[0.08]" : "border-zinc-200";
+  const divide = dark ? "divide-white/[0.08]" : "divide-zinc-200";
+  const hover = dark ? "hover:bg-white/[0.04]" : "hover:bg-zinc-50";
+  const field = `h-10 w-full min-w-0 rounded-lg px-3 text-sm outline-none ${inputCls}`;
+  const tag = `rounded border px-1.5 py-0.5 text-xs ${line}`;
+  const icon = `flex h-9 w-9 items-center justify-center rounded-lg ${hover}`;
+  const action = `h-9 rounded-lg border px-3 text-xs font-semibold ${line} ${hover}`;
+  const showList = isSeller || stockSubTab === "list";
+  const canAdd = isSuperAdmin || (isSeller && perms.sellerCanSubmitUnit);
+
+  const hasFilter =
+    stockSearch ||
+    stockModelFilter ||
+    stockSeriesFilter !== "ALL" ||
+    stockCatFilter !== "ALL" ||
+    stockStatusFilter !== "ALL" ||
+    stockSimFilter !== "ALL";
+  const resetFilter = () => {
+    setStockSearch("");
+    setStockModelFilter("");
+    setStockSeriesFilter("ALL");
+    setStockCatFilter("ALL");
+    setStockStatusFilter("ALL");
+    setStockSimFilter("ALL");
+  };
+
+  const tabs = (items, current, onPick) => (
+    <div className={`flex max-w-full gap-5 overflow-x-auto border-b ${line}`}>
+      {items.map(([id, label, count]) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => onPick(id)}
+          aria-pressed={current === id}
+          className={`h-10 shrink-0 border-b-2 text-sm ${current === id ? "border-[#D4AF37] font-semibold" : `border-transparent ${subText}`}`}
+        >
+          {label}
+          {count !== undefined && (
+            <span className={`ml-1.5 text-xs tabular-nums ${subText}`}>
+              {count}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+
+  const simpleRow = (u, title, note, buttonLabel, onClick) => (
+    <div
+      key={u.id}
+      className="flex items-center justify-between gap-3 p-4 text-sm"
+    >
+      <div className="min-w-0">
+        <div className="font-semibold truncate">{title}</div>
+        <div className={`text-xs ${subText}`}>{note}</div>
+      </div>
+      {isSuperAdmin && (
+        <button type="button" onClick={onClick} className={action}>
+          {buttonLabel}
+        </button>
+      )}
+    </div>
+  );
+  const warrantyUnits = db.iphone_units.filter(
+    (u) => !u.is_deleted && u.status === "GARANSI",
+  );
+
   return (
     <div className="space-y-4">
-      {/* REGULAR SELLER OFFICIAL LANDING HEADER */}
-      {isRegularSeller && (
-        <div className={`p-5 rounded-3xl border-2 border-[#CFA856]/50 bg-gradient-to-r ${dark ? 'from-[#1B170C] via-[#141416] to-[#141416]' : 'from-amber-50 to-white'} flex flex-wrap items-center justify-between gap-4`}>
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#CFA856]/20 border border-[#CFA856]/40 text-[#F5D061] text-[10px] font-black uppercase tracking-wider mb-2">
-              <BadgeCheck size={12} /> Produk Resmi • Defined by Quality
-            </div>
-            <h3 className="text-lg sm:text-xl font-black">Katalog Resmi AG CELL (iBox & Bea Cukai)</h3>
-            <p className={`text-xs mt-1 ${subText}`}>Seluruh unit pada katalog ini merupakan produk resmi bergaransi sesuai branding utama AG CELL.id.</p>
-          </div>
-          <div className="text-right">
-            <div className={`text-[10px] uppercase ${subText}`}>Unit Tersedia</div>
-            <div className="text-2xl font-black text-[#D4AF37]">{roleUnits.filter(u => u.status === 'AVAILABLE').length} <span className="text-xs font-normal opacity-70">unit resmi</span></div>
-          </div>
+      {(isRegularSeller || isCoreTeam) && (
+        <div>
+          <h3 className="text-lg font-semibold">
+            {isRegularSeller
+              ? "Katalog Resmi AG CELL (iBox & Bea Cukai)"
+              : "Katalog Lengkap Core Team"}
+          </h3>
+          <p className={`text-sm ${subText}`}>
+            {isRegularSeller
+              ? `Produk resmi bergaransi. ${roleUnits.filter((u) => u.status === "AVAILABLE").length} unit tersedia.`
+              : "iBox & Bea Cukai adalah produk resmi. Inter & WiFi Only khusus Core Team (non-resmi)."}
+          </p>
         </div>
       )}
 
-      {/* CORE TEAM COMPLETE LANDING HEADER + 3 QUICK TABS */}
-      {isCoreTeam && (
-        <div className="space-y-3">
-          <div className={`p-5 rounded-3xl border border-[#CFA856]/40 ${card} space-y-2`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-lg font-black">Katalog Lengkap Core Team (Semua Kategori)</h3>
-              <span className="px-2.5 py-1 rounded-full bg-[#CFA856]/20 text-[#F5D061] text-[10px] font-black uppercase">Akses Internal Core Team</span>
-            </div>
-            <p className={`text-xs ${subText}`}>
-              <strong className="text-emerald-400">iBox & Bea Cukai</strong> = produk resmi branding utama AG CELL •{' '}
-              <strong className="text-[#F5D061]">Inter & WiFi Only</strong> = akses khusus Core Team (Non-Resmi / Internal).
-            </p>
-          </div>
+      {isCoreTeam &&
+        tabs(
+          [
+            ["all", "Semua Unit", coreCounts.all],
+            ["official", "Resmi (iBox & BC)", coreCounts.official],
+            ["internal", "Khusus Core Team", coreCounts.internal],
+          ],
+          coreViewTab,
+          setCoreViewTab,
+        )}
 
-          <div className="flex flex-wrap gap-2">
-            <button onClick={() => setCoreViewTab('all')} className={`px-4 py-2 rounded-xl text-xs font-bold ${coreViewTab === 'all' ? 'bg-[#D4AF37] text-black' : card}`}>
-              Semua Unit ({coreCounts.all})
-            </button>
-            <button onClick={() => setCoreViewTab('official')} className={`px-4 py-2 rounded-xl text-xs font-bold ${coreViewTab === 'official' ? 'bg-emerald-600 text-white' : card}`}>
-              Resmi AG CELL — iBox & BC ({coreCounts.official})
-            </button>
-            <button onClick={() => setCoreViewTab('internal')} className={`px-4 py-2 rounded-xl text-xs font-bold ${coreViewTab === 'internal' ? 'bg-[#CFA856] text-black' : card}`}>
-              Khusus Core Team — Inter & WiFi Only ({coreCounts.internal})
-            </button>
-          </div>
-        </div>
-      )}
+      {!isSeller &&
+        tabs(
+          [
+            ["list", "List Stock", roleUnits.length],
+            ["warranty", "Masa Garansi", warrantyUnits.length],
+            ["trash", "Trash", trashUnits.length],
+          ],
+          stockSubTab,
+          setStockSubTab,
+        )}
 
-      {/* Super Admin / Admin Sub-tabs */}
-      {!isSeller && (
-        <div className="flex flex-wrap gap-2">
-          <button onClick={() => setStockSubTab('list')} className={`px-3.5 py-2 rounded-xl text-xs font-bold ${stockSubTab === 'list' ? 'bg-[#D4AF37] text-black' : card}`}>List Stock ({roleUnits.length})</button>
-          <button onClick={() => setStockSubTab('warranty')} className={`px-3.5 py-2 rounded-xl text-xs font-bold ${stockSubTab === 'warranty' ? 'bg-[#D4AF37] text-black' : card}`}>Masa Garansi & Aging</button>
-          <button onClick={() => setStockSubTab('trash')} className={`px-3.5 py-2 rounded-xl text-xs font-bold ${stockSubTab === 'trash' ? 'bg-red-600 text-white' : card}`}>Sampah / Trash ({trashUnits.length})</button>
-        </div>
-      )}
-
-      {(isSeller || stockSubTab === 'list') && (
+      {showList && (
         <>
-          {/* FILTER BAR */}
-          <div className={`p-4 rounded-2xl ${card} space-y-3`}>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-              <div className="relative lg:col-span-2">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#D4AF37]" />
-                <input value={stockSearch} onChange={e => setStockSearch(e.target.value)} placeholder="Cari IMEI, model, warna, region..." className={`w-full pl-9 pr-3 py-2 rounded-xl text-xs outline-none ${inputCls}`} />
-              </div>
-              <select value={stockSeriesFilter} onChange={e => { setStockSeriesFilter(e.target.value); setStockModelFilter(''); }} className={`px-3 py-2 rounded-xl text-xs outline-none ${inputCls}`}>
-                <option value="ALL">Semua Seri</option>
-                {SERIES_LIST.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
-              <div className="lg:col-span-2">
-                <SearchableModelDropdown value={stockModelFilter} onChange={setStockModelFilter} seriesFilter={stockSeriesFilter} units={roleUnits} dark={dark} />
-              </div>
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-6">
+            <div className="relative col-span-2">
+              <Search
+                size={15}
+                className={`absolute left-3 top-1/2 -translate-y-1/2 ${subText}`}
+              />
+              <input
+                value={stockSearch}
+                onChange={(e) => setStockSearch(e.target.value)}
+                aria-label="Cari unit"
+                placeholder="Cari IMEI, model, warna, region"
+                className={`${field} pl-9`}
+              />
             </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {/* STRICT CATEGORY FILTER: Regular Seller only sees Resmi, iBox, Bea Cukai! */}
-              <select value={stockCatFilter} onChange={e => setStockCatFilter(e.target.value)} className={`px-3 py-1.5 rounded-xl text-xs outline-none ${inputCls}`}>
-                <option value="ALL">{isRegularSeller ? 'Semua Resmi' : 'Semua Kategori'}</option>
-                <option value="iBox">iBox</option>
-                <option value="Bea Cukai">Bea Cukai</option>
-                {!isRegularSeller && (
-                  <>
-                    <option value="Inter">Inter</option>
-                    <option value="WiFi Only">WiFi Only</option>
-                  </>
-                )}
-              </select>
-
-              <select value={stockStatusFilter} onChange={e => setStockStatusFilter(e.target.value)} className={`px-3 py-1.5 rounded-xl text-xs outline-none ${inputCls}`}>
-                <option value="ALL">Semua Status</option>
-                {UNIT_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
-
-              {/* Hide ALL Inter SIM/AT&T filters for Regular Seller! */}
+            <select
+              aria-label="Seri"
+              value={stockSeriesFilter}
+              onChange={(e) => {
+                setStockSeriesFilter(e.target.value);
+                setStockModelFilter("");
+              }}
+              className={field}
+            >
+              <option value="ALL">Semua Seri</option>
+              {SERIES_LIST.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+            <div className="min-w-0 lg:col-span-3">
+              <SearchableModelDropdown
+                value={stockModelFilter}
+                onChange={setStockModelFilter}
+                seriesFilter={stockSeriesFilter}
+                units={roleUnits}
+                dark={dark}
+              />
+            </div>
+            <select
+              aria-label="Kategori"
+              value={stockCatFilter}
+              onChange={(e) => setStockCatFilter(e.target.value)}
+              className={field}
+            >
+              <option value="ALL">
+                {isRegularSeller ? "Semua Resmi" : "Semua Kategori"}
+              </option>
+              <option value="iBox">iBox</option>
+              <option value="Bea Cukai">Bea Cukai</option>
               {!isRegularSeller && (
-                <select value={stockSimFilter} onChange={e => setStockSimFilter(e.target.value)} className={`px-3 py-1.5 rounded-xl text-xs outline-none ${inputCls}`}>
-                  <option value="ALL">Semua Status SIM</option>
-                  <option value="LOCKED">SIM LOCKED</option>
-                  <option value="ATT">AT&T Locked</option>
-                  <option value="UNLOCKED">NO SIM RESTRICTIONS</option>
-                </select>
+                <>
+                  <option value="Inter">Inter</option>
+                  <option value="WiFi Only">WiFi Only</option>
+                </>
               )}
-
-              <div className="flex-1" />
-
-              {isSuperAdmin && bulkIds.length > 0 && (
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-[#D4AF37]">{bulkIds.length} dipilih:</span>
-                  <button onClick={() => handleBulkUpdate('status', 'AVAILABLE')} className="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-bold">Set AVAILABLE</button>
-                  <button onClick={() => handleBulkUpdate('visibility', 'Khusus Admin')} className="px-2 py-1 rounded bg-zinc-600 text-white text-[10px] font-bold">Khusus Admin</button>
-                </div>
-              )}
-
-              {(isSuperAdmin || (isSeller && perms.sellerCanSubmitUnit)) && (
-                <button onClick={() => { setEditingUnit(null); setUnitModalOpen(true); }} className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#CFA856] to-[#F5D061] text-black text-xs font-bold flex items-center gap-1.5">
-                  <Plus size={14} /> {isSeller ? 'Ajukan Unit' : 'Tambah / Restock'}
-                </button>
-              )}
-            </div>
+            </select>
+            <select
+              aria-label="Status"
+              value={stockStatusFilter}
+              onChange={(e) => setStockStatusFilter(e.target.value)}
+              className={field}
+            >
+              <option value="ALL">Semua Status</option>
+              {UNIT_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+            {!isRegularSeller && (
+              <select
+                aria-label="Status SIM"
+                value={stockSimFilter}
+                onChange={(e) => setStockSimFilter(e.target.value)}
+                className={field}
+              >
+                <option value="ALL">Semua Status SIM</option>
+                <option value="LOCKED">SIM LOCKED</option>
+                <option value="ATT">AT&T Locked</option>
+                <option value="UNLOCKED">NO SIM RESTRICTIONS</option>
+              </select>
+            )}
           </div>
 
-          {/* STOCK CARDS */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {filteredStock.map(u => {
-              const accessBadge = getSellerAccessBadge(u, perms);
-              const isInternalUnit = INTERNAL_CATEGORIES.includes(u.category);
-              const locked = requiresSimAndActivation(u) && isSimLockedStatus(u.sim_status);
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`text-sm ${subText}`}>
+              {filteredStock.length} unit
+            </span>
+            {hasFilter && (
+              <button type="button" onClick={resetFilter} className={action}>
+                Reset filter
+              </button>
+            )}
+            <div className="flex-1" />
+            <div className={`flex gap-1 rounded-lg border p-0.5 ${line}`}>
+              {[
+                ["grid", "Tampilan grid", LayoutGrid],
+                ["row", "Tampilan baris", List],
+              ].map(([id, label, Icon]) => (
+                <button
+                  key={id}
+                  type="button"
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={view === id}
+                  onClick={() => changeView(id)}
+                  className={`flex h-8 w-8 items-center justify-center rounded-md ${view === id ? "bg-[#D4AF37] text-black" : hover}`}
+                >
+                  <Icon size={15} />
+                </button>
+              ))}
+            </div>
+            {isSuperAdmin && bulkIds.length > 0 && (
+              <>
+                <span className="text-xs font-semibold">
+                  {bulkIds.length} dipilih
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleBulkUpdate("status", "AVAILABLE")}
+                  className={action}
+                >
+                  Set AVAILABLE
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBulkUpdate("visibility", "Khusus Admin")}
+                  className={action}
+                >
+                  Khusus Admin
+                </button>
+              </>
+            )}
+            {canAdd && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingUnit(null);
+                  setUnitModalOpen(true);
+                }}
+                className="flex h-9 items-center gap-1.5 rounded-lg bg-[#D4AF37] px-4 text-sm font-semibold text-black"
+              >
+                <Plus size={15} />{" "}
+                {isSeller ? "Ajukan Unit" : "Tambah / Restock"}
+              </button>
+            )}
+          </div>
+
+          <div
+            className={
+              isGrid
+                ? "grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"
+                : `divide-y rounded-xl ${card} ${divide}`
+            }
+          >
+            {filteredStock.length === 0 && (
+              <p className={`col-span-full p-8 text-center text-sm ${subText}`}>
+                Nggak ada unit yang cocok.
+              </p>
+            )}
+            {filteredStock.map((u) => {
+              const access = getSellerAccessBadge(u, perms);
+              const locked =
+                requiresSimAndActivation(u) && isSimLockedStatus(u.sim_status);
               return (
-                <div key={u.id} className={`p-4 rounded-2xl ${card} flex flex-col gap-3 hover:border-[#D4AF37]/60 transition`}>
-                  <div className="flex items-start gap-3">
-                    {isSuperAdmin && (
-                      <input type="checkbox" checked={bulkIds.includes(u.id)} onChange={e => setBulkIds(prev => e.target.checked ? [...prev, u.id] : prev.filter(x => x !== u.id))} className="mt-1 accent-[#D4AF37]" />
-                    )}
+                <div
+                  key={u.id}
+                  className={`flex min-w-0 gap-3 p-4 ${isGrid ? `rounded-xl ${card}` : hover}`}
+                >
+                  {isSuperAdmin && (
+                    <input
+                      type="checkbox"
+                      aria-label={`Pilih ${u.model}`}
+                      checked={bulkIds.includes(u.id)}
+                      onChange={(e) =>
+                        setBulkIds((prev) =>
+                          e.target.checked
+                            ? [...prev, u.id]
+                            : prev.filter((x) => x !== u.id),
+                        )
+                      }
+                      className="mt-1 accent-[#D4AF37]"
+                    />
+                  )}
+                  <div className="shrink-0">
                     <PhoneColorPreview color={u.color} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <h5 className="font-bold text-sm truncate">{u.model}</h5>
+                  </div>
+                  <div
+                    className={`min-w-0 flex-1 gap-3 ${isGrid ? "flex flex-col" : "grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)_auto] md:items-center"}`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h5 className="text-sm font-semibold">{u.model}</h5>
                         <StatusBadge status={u.status} />
                       </div>
-                      <div className={`text-xs flex items-center gap-1.5 mt-0.5 ${subText}`}><ColorSwatch color={u.color} size={10} /> {u.color} • {u.storage}</div>
-                      <div className="flex flex-wrap gap-1 mt-2">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37]">{u.category} • {u.region_code}</span>
-                        {isCoreTeam && isInternalUnit && (
-                          <span className="text-[10px] font-black px-2 py-0.5 rounded bg-[#CFA856] text-black">CORE TEAM ONLY</span>
-                        )}
-                        {!isSeller && (
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${accessBadge.cls}`}>{accessBadge.label}</span>
-                        )}
-                        {locked && !isRegularSeller && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-400">🔒 {u.locked_carrier || 'LOCKED'}</span>
-                        )}
+                      <div
+                        className={`mt-1 flex items-center gap-1.5 text-xs ${subText}`}
+                      >
+                        <ColorSwatch color={u.color} size={10} /> {u.color},{" "}
+                        {u.storage}
                       </div>
                     </div>
-                  </div>
-                  <div className={`text-[11px] font-mono px-2.5 py-1.5 rounded-lg flex justify-between ${dark ? 'bg-black/40' : 'bg-zinc-100'}`}>
-                    <span>{u.imei_1}</span><span className="text-emerald-400">BH {u.battery_health}%</span>
-                  </div>
-                  <div className={`flex items-center justify-between text-xs pt-2 border-t ${dark ? 'border-white/10' : 'border-zinc-200'}`}>
-                    <div>
-                      <span className={subText}>Setor: </span><strong className="text-[#D4AF37]">{formatRp(u.official_setor)}</strong>
-                      <span className={`block text-[10px] ${subText}`}>{isSeller ? `Min: ${formatRp(u.minimum_price)}` : `Modal: ${formatRp(u.capital_cost)}`}</span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap gap-1">
+                        <span className={tag}>
+                          {u.category} {u.region_code}
+                        </span>
+                        {isCoreTeam &&
+                          INTERNAL_CATEGORIES.includes(u.category) && (
+                            <span className={`${tag} text-[#D4AF37]`}>
+                              Core Team only
+                            </span>
+                          )}
+                        {!isSeller && (
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-xs ${access.cls}`}
+                          >
+                            {access.label}
+                          </span>
+                        )}
+                        {locked && !isRegularSeller && (
+                          <span className={`${tag} text-amber-500`}>
+                            {u.locked_carrier || "LOCKED"}
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className={`mt-1 truncate font-mono text-xs ${subText}`}
+                      >
+                        {u.imei_1} · BH {u.battery_health}%
+                      </div>
                     </div>
-                    <div className="flex gap-1">
-                      <button onClick={() => setDetailUnit(u)} className="p-2 rounded-lg hover:bg-white/10" title="Detail"><Eye size={14} /></button>
-                      {isSuperAdmin && (
-                        <>
-                          <button onClick={() => { setEditingUnit(u); setUnitModalOpen(true); }} className="p-2 rounded-lg hover:bg-white/10 text-sky-400" title="Edit"><Edit3 size={14} /></button>
-                          <button onClick={() => handleSoftDelete(u)} className="p-2 rounded-lg hover:bg-white/10 text-red-400" title="Pindah ke Trash"><Trash2 size={14} /></button>
-                        </>
-                      )}
+                    <div
+                      className={
+                        isGrid
+                          ? `mt-auto flex flex-wrap items-end justify-between gap-2 border-t pt-3 ${line}`
+                          : "contents"
+                      }
+                    >
+                      <div className={isGrid ? "" : "md:text-right"}>
+                        <div className="text-sm font-semibold tabular-nums">
+                          {formatRp(u.official_setor)}
+                        </div>
+                        <div className={`text-xs tabular-nums ${subText}`}>
+                          {isSeller
+                            ? `Min ${formatRp(u.minimum_price)}`
+                            : `Modal ${formatRp(u.capital_cost)}`}
+                        </div>
+                      </div>
+                      <div className="flex justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setDetailUnit(u)}
+                          className={icon}
+                          title="Detail"
+                          aria-label="Detail"
+                        >
+                          <Eye size={15} />
+                        </button>
+                        {isSuperAdmin && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingUnit(u);
+                                setUnitModalOpen(true);
+                              }}
+                              className={icon}
+                              title="Edit"
+                              aria-label="Edit"
+                            >
+                              <Edit3 size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSoftDelete(u)}
+                              className={`${icon} hover:text-red-400`}
+                              title="Pindah ke Trash"
+                              aria-label="Pindah ke Trash"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -191,29 +483,43 @@ export default function StockPage() {
         </>
       )}
 
-      {/* GARANSI & AGING */}
-      {!isSeller && stockSubTab === 'warranty' && (
-        <div className={`p-5 rounded-2xl ${card} space-y-2.5`}>
-          <h4 className="font-bold text-sm text-sky-400">Unit Dalam Masa Garansi ({db.settings.unitWarrantyDays} hari)</h4>
-          {db.iphone_units.filter(u => !u.is_deleted && u.status === 'GARANSI').map(u => (
-            <div key={u.id} className={`p-3 rounded-xl border flex items-center justify-between text-xs ${dark ? 'bg-black/40 border-white/10' : 'bg-zinc-50 border-zinc-200'}`}>
-              <div><div className="font-bold">{u.model} ({u.imei_1})</div><div className={subText}>Sisa {daysRemaining(u.warrantyEndDate)} hari</div></div>
-              {isSuperAdmin && <button onClick={() => updateDb(p => ({ ...p, iphone_units: p.iphone_units.map(x => x.id === u.id ? { ...x, status: 'SOLD' } : x) }))} className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">Selesai → SOLD</button>}
-            </div>
-          ))}
+      {!isSeller && stockSubTab === "warranty" && (
+        <div className={`divide-y rounded-xl ${card} ${divide}`}>
+          {warrantyUnits.length === 0 && (
+            <p className={`p-8 text-center text-sm ${subText}`}>
+              Nggak ada unit dalam masa garansi.
+            </p>
+          )}
+          {warrantyUnits.map((u) =>
+            simpleRow(
+              u,
+              `${u.model} (${u.imei_1})`,
+              `Sisa ${daysRemaining(u.warrantyEndDate)} hari`,
+              "Selesai, set SOLD",
+              () =>
+                updateDb((p) => ({
+                  ...p,
+                  iphone_units: p.iphone_units.map((x) =>
+                    x.id === u.id ? { ...x, status: "SOLD" } : x,
+                  ),
+                })),
+            ),
+          )}
         </div>
       )}
 
-      {/* TRASH (SOFT DELETE) */}
-      {!isSeller && stockSubTab === 'trash' && (
-        <div className={`p-5 rounded-2xl ${card} space-y-2.5`}>
-          <h4 className="font-bold text-sm text-red-400">Sampah / Trash ({trashUnits.length})</h4>
-          {trashUnits.length === 0 ? <p className={`text-xs ${subText}`}>Trash kosong.</p> : trashUnits.map(u => (
-            <div key={u.id} className={`p-3 rounded-xl border flex items-center justify-between text-xs ${dark ? 'bg-black/40 border-white/10' : 'bg-zinc-50 border-zinc-200'}`}>
-              <div><div className="font-bold">{u.model} — {u.category}</div><div className="font-mono text-[10px] opacity-70">{u.imei_1}</div></div>
-              {isSuperAdmin && <button onClick={() => handleRestoreUnit(u)} className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">Restore</button>}
-            </div>
-          ))}
+      {!isSeller && stockSubTab === "trash" && (
+        <div className={`divide-y rounded-xl ${card} ${divide}`}>
+          {trashUnits.length === 0 && (
+            <p className={`p-8 text-center text-sm ${subText}`}>
+              Trash kosong.
+            </p>
+          )}
+          {trashUnits.map((u) =>
+            simpleRow(u, `${u.model}, ${u.category}`, u.imei_1, "Restore", () =>
+              handleRestoreUnit(u),
+            ),
+          )}
         </div>
       )}
     </div>

@@ -1,20 +1,21 @@
-import { useContext, useEffect, useState } from 'react';
-import { X, Plus, Trash2, Package, CreditCard } from 'lucide-react';
-import { formatDate, formatRp } from '../../lib/format.js';
-import StatusBadge from '../ui/StatusBadge.jsx';
-import RupiahInput from '../ui/RupiahInput.jsx';
-import { AppContext } from '../../context/AppContext.jsx';
-import { purchasesAPI } from '../../services/api.js';
-import { getApiErrorMessage } from '../../lib/backendAdapters.js';
+import { useContext, useEffect, useState } from "react";
+import { X, Plus, Trash2, Package, CreditCard } from "lucide-react";
+import { formatDate, formatRp } from "../../lib/format.js";
+import StatusBadge from "../ui/StatusBadge.jsx";
+import RupiahInput from "../ui/RupiahInput.jsx";
+import { AppContext } from "../../context/AppContext.jsx";
+import { purchasesAPI } from "../../services/api.js";
+import { getApiErrorMessage } from "../../lib/backendAdapters.js";
 
 export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
-  const { dark, card, subText, inputCls, db, isSuperAdmin, notify } = useContext(AppContext);
+  const { dark, card, subText, inputCls, db, isSuperAdmin, notify } =
+    useContext(AppContext);
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [addUnitId, setAddUnitId] = useState('');
+  const [addUnitId, setAddUnitId] = useState("");
   const [payAmount, setPayAmount] = useState(0);
-  const [payMethod, setPayMethod] = useState('BANK');
-  const [payNote, setPayNote] = useState('');
+  const [payMethod, setPayMethod] = useState("BANK");
+  const [payNote, setPayNote] = useState("");
   const [showPayForm, setShowPayForm] = useState(false);
 
   useEffect(() => {
@@ -27,7 +28,7 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
       const data = await purchasesAPI.getById(purchase.id);
       setDetail(data);
     } catch (err) {
-      notify(getApiErrorMessage(err, 'Gagal memuat detail purchase.'), 'error');
+      notify(getApiErrorMessage(err, "Gagal memuat detail purchase."), "error");
     } finally {
       setLoading(false);
     }
@@ -37,43 +38,43 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
     if (!addUnitId.trim()) return;
     try {
       await purchasesAPI.addUnit(purchase.id, addUnitId.trim());
-      notify('Unit ditambahkan ke PO.');
-      setAddUnitId('');
+      notify("Unit ditambahkan ke PO.");
+      setAddUnitId("");
       await loadDetail();
       onRefresh();
     } catch (err) {
-      notify(getApiErrorMessage(err, 'Gagal menambahkan unit.'), 'error');
+      notify(getApiErrorMessage(err, "Gagal menambahkan unit."), "error");
     }
   };
 
   const handleRemoveUnit = async (unitId) => {
-    if (!window.confirm('Lepas unit dari PO ini?')) return;
+    if (!window.confirm("Lepas unit dari PO ini?")) return;
     try {
       await purchasesAPI.removeUnit(purchase.id, unitId);
-      notify('Unit dilepas dari PO.');
+      notify("Unit dilepas dari PO.");
       await loadDetail();
       onRefresh();
     } catch (err) {
-      notify(getApiErrorMessage(err, 'Gagal melepas unit.'), 'error');
+      notify(getApiErrorMessage(err, "Gagal melepas unit."), "error");
     }
   };
 
   const handleMarkReceived = async () => {
-    if (!window.confirm('Tandai PO ini sebagai RECEIVED?')) return;
+    if (!window.confirm("Tandai PO ini sebagai RECEIVED?")) return;
     try {
       await purchasesAPI.markReceived(purchase.id);
-      notify('PO ditandai RECEIVED.');
+      notify("PO ditandai RECEIVED.");
       await loadDetail();
       onRefresh();
     } catch (err) {
-      notify(getApiErrorMessage(err, 'Gagal mark received.'), 'error');
+      notify(getApiErrorMessage(err, "Gagal mark received."), "error");
     }
   };
 
   const handlePay = async () => {
     const amount = Number(payAmount);
     if (amount <= 0) {
-      notify('Nominal pembayaran harus lebih dari 0.', 'error');
+      notify("Nominal pembayaran harus lebih dari 0.", "error");
       return;
     }
     try {
@@ -82,14 +83,14 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
         amount,
         note: payNote.trim() || undefined,
       });
-      notify('Pembayaran berhasil dicatat.');
+      notify("Pembayaran berhasil dicatat.");
       setShowPayForm(false);
       setPayAmount(0);
-      setPayNote('');
+      setPayNote("");
       await loadDetail();
       onRefresh();
     } catch (err) {
-      notify(getApiErrorMessage(err, 'Gagal mencatat pembayaran.'), 'error');
+      notify(getApiErrorMessage(err, "Gagal mencatat pembayaran."), "error");
     }
   };
 
@@ -97,283 +98,262 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
     (u) => !u.is_deleted && !u.batch_id && u.status !== "SOLD",
   );
 
+  const line = dark ? "border-white/[0.08]" : "border-zinc-200";
+  const divide = dark ? "divide-white/[0.08]" : "divide-zinc-200";
+  const hover = dark ? "hover:bg-white/[0.05]" : "hover:bg-zinc-100";
+  const soft = dark ? "bg-white/[0.03]" : "bg-zinc-50";
+  const field = `h-10 w-full min-w-0 rounded-lg px-3 text-sm outline-none ${inputCls}`;
+  const label = `mb-1 block text-xs ${subText}`;
+  const btn =
+    "inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:opacity-50";
+  const primary = `${btn} bg-[#D4AF37] text-black hover:bg-[#E0BD4A]`;
+  const secondary = `${btn} border ${line} ${hover}`;
+  const canReceive = isSuperAdmin && detail && detail.status !== "RECEIVED";
+  const canPay = isSuperAdmin && detail && Number(detail.payable) > 0;
+  const units = detail?.units || [];
+
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-6">
       <div
-        className={`w-full max-w-4xl rounded-3xl p-6 ${card} space-y-4 max-h-[90vh] overflow-y-auto ag-scroll`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="po-title"
+        className={`flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl shadow-2xl ${card}`}
       >
-        <div className="flex justify-between items-center">
-          <div>
-            <h3 className="font-black text-lg">Detail Purchase Order</h3>
-            <p className={`text-xs ${subText} mt-0.5`}>{purchase.code}</p>
-          </div>
-          <button type="button" onClick={onClose}>
-            <X size={20} />
-          </button>
-        </div>
-
-        {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <div className="w-8 h-8 rounded-full border-2 border-[#D4AF37] border-t-transparent animate-spin" />
-          </div>
-        ) : detail ? (
-          <>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div>
-                <p
-                  className={`text-[10px] font-bold uppercase tracking-wide ${subText}`}
-                >
-                  Supplier
-                </p>
-                <p className="text-sm font-bold mt-1">{detail.supplier_name}</p>
-              </div>
-              <div>
-                <p
-                  className={`text-[10px] font-bold uppercase tracking-wide ${subText}`}
-                >
-                  Tanggal
-                </p>
-                <p className="text-sm font-bold mt-1">
-                  {formatDate(detail.date)}
-                </p>
-              </div>
-              <div>
-                <p
-                  className={`text-[10px] font-bold uppercase tracking-wide ${subText}`}
-                >
-                  Status
-                </p>
-                <div className="mt-1">
-                  <StatusBadge status={detail.status} />
-                </div>
-              </div>
-              <div>
-                <p
-                  className={`text-[10px] font-bold uppercase tracking-wide ${subText}`}
-                >
-                  Unit Count
-                </p>
-                <p className="text-sm font-bold mt-1">{detail.unit_count}</p>
-              </div>
-              <div>
-                <p
-                  className={`text-[10px] font-bold uppercase tracking-wide ${subText}`}
-                >
-                  Total Cost
-                </p>
-                <p className="text-sm font-bold mt-1">
-                  {formatRp(detail.total_cost)}
-                </p>
-              </div>
-              <div>
-                <p
-                  className={`text-[10px] font-bold uppercase tracking-wide ${subText}`}
-                >
-                  Payable
-                </p>
-                <p className="text-sm font-bold mt-1 text-red-400">
-                  {formatRp(detail.payable)}
-                </p>
-              </div>
+        <header
+          className={`flex items-center justify-between gap-4 border-b px-5 py-4 sm:px-6 ${line}`}
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 id="po-title" className="truncate text-lg font-semibold">
+                {purchase.code}
+              </h3>
+              {!loading && detail && <StatusBadge status={detail.status} />}
             </div>
+            <p className={`text-sm ${subText}`}>Detail Purchase Order</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className={`shrink-0 rounded-lg p-2 ${hover}`}
+          >
+            <X size={18} />
+          </button>
+        </header>
 
-            {detail.note && (
-              <div
-                className={`p-3 rounded-xl ${dark ? "bg-white/5" : "bg-zinc-50"}`}
-              >
-                <p
-                  className={`text-[10px] font-bold uppercase tracking-wide ${subText} mb-1`}
-                >
-                  Catatan
-                </p>
-                <p className="text-xs">{detail.note}</p>
-              </div>
-            )}
-
-            {isSuperAdmin &&
-              (detail.status !== "RECEIVED" || Number(detail.payable) > 0) && (
-                <div className="flex gap-2">
-                  {detail.status !== "RECEIVED" && (
-                    <button
-                      onClick={handleMarkReceived}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5"
-                    >
-                      <Package size={14} /> Mark RECEIVED
-                    </button>
-                  )}
-                  {Number(detail.payable) > 0 && (
-                    <button
-                      onClick={() => setShowPayForm(!showPayForm)}
-                      className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold flex items-center gap-1.5"
-                    >
-                      <CreditCard size={14} /> Bayar
-                    </button>
-                  )}
-                </div>
-              )}
-
-            {showPayForm && (
-              <div
-                className={`p-4 rounded-xl ${dark ? "bg-white/5" : "bg-zinc-50"} space-y-3`}
-              >
-                <h4 className="font-bold text-sm">Catat Pembayaran</h4>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label
-                      className={`block text-[10px] font-bold uppercase tracking-wide ${subText} mb-1`}
-                    >
-                      Metode
-                    </label>
-                    <select
-                      value={payMethod}
-                      onChange={(e) => setPayMethod(e.target.value)}
-                      className={`w-full px-3 py-2 rounded-xl text-xs outline-none ${inputCls}`}
-                    >
-                      <option value="BANK">BANK</option>
-                      <option value="CASH">CASH</option>
-                    </select>
+        <div className="ag-scroll min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+          {loading ? (
+            <div className="flex justify-center py-12">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#D4AF37] border-t-transparent" />
+            </div>
+          ) : !detail ? (
+            <p className={`py-12 text-center text-sm ${subText}`}>
+              Data tidak ditemukan.
+            </p>
+          ) : (
+            <>
+              <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                {[
+                  ["Supplier", detail.supplier_name],
+                  ["Tanggal", formatDate(detail.date)],
+                  ["Jumlah unit", detail.unit_count],
+                ].map(([name, value]) => (
+                  <div key={name} className="min-w-0">
+                    <dt className={label}>{name}</dt>
+                    <dd className="break-words text-sm font-medium">{value}</dd>
                   </div>
-                  <div>
-                    <label
-                      className={`block text-[10px] font-bold uppercase tracking-wide ${subText} mb-1`}
-                    >
-                      Nominal
-                    </label>
-                    <RupiahInput
-                      value={payAmount}
-                      onChange={setPayAmount}
-                      dark={dark}
-                      className={inputCls}
-                    />
-                  </div>
+                ))}
+              </dl>
+
+              <dl
+                className={`grid gap-4 rounded-xl p-4 sm:grid-cols-2 ${soft}`}
+              >
+                <div>
+                  <dt className={label}>Total biaya</dt>
+                  <dd className="text-2xl font-semibold tabular-nums">
+                    {formatRp(detail.total_cost)}
+                  </dd>
                 </div>
                 <div>
-                  <label
-                    className={`block text-[10px] font-bold uppercase tracking-wide ${subText} mb-1`}
+                  <dt className={label}>Belum dibayar</dt>
+                  <dd
+                    className={`text-2xl font-semibold tabular-nums ${Number(detail.payable) > 0 ? "text-red-500" : ""}`}
                   >
-                    Catatan
-                  </label>
-                  <input
-                    value={payNote}
-                    onChange={(e) => setPayNote(e.target.value)}
-                    placeholder="TF ke supplier..."
-                    className={`w-full px-3 py-2 rounded-xl text-xs outline-none ${inputCls}`}
-                  />
+                    {formatRp(detail.payable)}
+                  </dd>
                 </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={handlePay}
-                    className="px-4 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-bold"
-                  >
-                    Simpan
-                  </button>
-                  <button
-                    onClick={() => setShowPayForm(false)}
-                    className="px-4 py-2 rounded-xl border border-white/15 text-xs"
-                  >
-                    Batal
-                  </button>
-                </div>
-              </div>
-            )}
+              </dl>
 
-            <div className="space-y-3">
-              <h4 className="font-bold text-sm flex items-center gap-2">
-                <Package size={16} /> Units in PO ({detail.units?.length || 0})
-              </h4>
-
-              {isSuperAdmin && (
-                <div className="flex gap-2">
-                  <select
-                    value={addUnitId}
-                    onChange={(e) => setAddUnitId(e.target.value)}
-                    className={`flex-1 px-3 py-2 rounded-xl text-xs outline-none ${inputCls}`}
-                  >
-                    <option value="">-- Pilih Unit untuk ditambahkan --</option>
-                    {availableUnits.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.model} - {u.imei_1} ({u.status})
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    onClick={handleAddUnit}
-                    disabled={!addUnitId}
-                    className="px-4 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    <Plus size={14} /> Add
-                  </button>
+              {detail.note && (
+                <div>
+                  <p className={label}>Catatan</p>
+                  <p className="text-sm">{detail.note}</p>
                 </div>
               )}
 
-              <div
-                className={`rounded-xl overflow-hidden ${dark ? "bg-white/5" : "bg-zinc-50"}`}
-              >
-                {!detail.units || detail.units.length === 0 ? (
-                  <div className={`p-6 text-center text-xs ${subText}`}>
-                    Belum ada unit dalam PO ini.
+              {showPayForm && (
+                <div className={`space-y-3 rounded-xl border p-4 ${line}`}>
+                  <h4 className="text-sm font-semibold">Catat pembayaran</h4>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label>
+                      <span className={label}>Metode</span>
+                      <select
+                        value={payMethod}
+                        onChange={(e) => setPayMethod(e.target.value)}
+                        className={field}
+                      >
+                        <option value="BANK">BANK</option>
+                        <option value="CASH">CASH</option>
+                      </select>
+                    </label>
+                    <div>
+                      <span className={label}>Nominal</span>
+                      <RupiahInput
+                        value={payAmount}
+                        onChange={setPayAmount}
+                        dark={dark}
+                        className={inputCls}
+                      />
+                    </div>
                   </div>
-                ) : (
-                  <div className="overflow-x-auto ag-scroll">
-                    <table className="w-full text-xs">
-                      <thead className={dark ? "bg-white/5" : "bg-zinc-100"}>
-                        <tr>
-                          <th className="p-2 text-left">Model</th>
-                          <th className="p-2 text-left">IMEI</th>
-                          <th className="p-2 text-left">Status</th>
-                          <th className="p-2 text-right">Capital Cost</th>
-                          {isSuperAdmin && (
-                            <th className="p-2 text-center">Aksi</th>
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/5">
-                        {detail.units.map((u) => (
-                          <tr key={u.id}>
-                            <td className="p-2 font-bold">{u.model}</td>
-                            <td className="p-2 font-mono text-[11px]">
-                              {u.imei_1}
-                            </td>
-                            <td className="p-2">
-                              <StatusBadge status={u.status} />
-                            </td>
-                            <td className="p-2 text-right font-bold">
-                              {formatRp(u.capital_cost)}
-                            </td>
-                            {isSuperAdmin && (
-                              <td className="p-2 text-center">
-                                <button
-                                  onClick={() => handleRemoveUnit(u.id)}
-                                  className="p-1.5 rounded-lg hover:bg-white/10 text-red-400"
-                                  title="Lepas unit"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </td>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <label className="block">
+                    <span className={label}>Catatan</span>
+                    <input
+                      value={payNote}
+                      onChange={(e) => setPayNote(e.target.value)}
+                      placeholder="TF ke supplier..."
+                      className={field}
+                    />
+                  </label>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowPayForm(false)}
+                      className={secondary}
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePay}
+                      className={primary}
+                    >
+                      Simpan pembayaran
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <section className="space-y-3">
+                <h4 className="text-sm font-semibold">
+                  Unit di PO ({units.length})
+                </h4>
+
+                {isSuperAdmin && (
+                  <div className="flex gap-2">
+                    <select
+                      value={addUnitId}
+                      onChange={(e) => setAddUnitId(e.target.value)}
+                      aria-label="Pilih unit"
+                      className={`${field} flex-1`}
+                    >
+                      <option value="">Pilih unit untuk ditambahkan</option>
+                      {availableUnits.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.model} - {u.imei_1} ({u.status})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleAddUnit}
+                      disabled={!addUnitId}
+                      className={`${secondary} shrink-0`}
+                    >
+                      <Plus size={16} /> Tambah
+                    </button>
                   </div>
                 )}
-              </div>
-            </div>
-          </>
-        ) : (
-          <div className={`p-6 text-center text-xs ${subText}`}>
-            Data tidak ditemukan.
-          </div>
-        )}
 
-        <div className="flex justify-end pt-2">
-          <button
-            onClick={onClose}
-            className="px-5 py-2 rounded-xl border border-white/15 text-xs"
-          >
+                {units.length === 0 ? (
+                  <p
+                    className={`rounded-xl border border-dashed p-8 text-center text-sm ${line} ${subText}`}
+                  >
+                    Belum ada unit dalam PO ini.
+                  </p>
+                ) : (
+                  <ul
+                    className={`divide-y rounded-xl border ${line} ${divide}`}
+                  >
+                    {units.map((u) => (
+                      <li
+                        key={u.id}
+                        className="flex flex-wrap items-center gap-3 px-4 py-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium">
+                            {u.model}
+                          </p>
+                          <p
+                            className={`truncate font-mono text-xs ${subText}`}
+                          >
+                            {u.imei_1}
+                          </p>
+                        </div>
+                        <StatusBadge status={u.status} />
+                        <span className="w-28 text-right text-sm font-semibold tabular-nums">
+                          {formatRp(u.capital_cost)}
+                        </span>
+                        {isSuperAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveUnit(u.id)}
+                            aria-label={`Lepas ${u.model}`}
+                            title="Lepas unit"
+                            className={`rounded-lg p-2 text-red-500 ${hover}`}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+
+        <footer
+          className={`flex flex-wrap items-center justify-between gap-2 border-t px-5 py-4 sm:px-6 ${line}`}
+        >
+          <button type="button" onClick={onClose} className={secondary}>
             Tutup
           </button>
-        </div>
+          {!loading && (canReceive || canPay) && (
+            <div className="flex flex-wrap gap-2">
+              {canReceive && (
+                <button
+                  type="button"
+                  onClick={handleMarkReceived}
+                  className={canPay ? secondary : primary}
+                >
+                  <Package size={16} /> Tandai diterima
+                </button>
+              )}
+              {canPay && !showPayForm && (
+                <button
+                  type="button"
+                  onClick={() => setShowPayForm(true)}
+                  className={primary}
+                >
+                  <CreditCard size={16} /> Bayar
+                </button>
+              )}
+            </div>
+          )}
+        </footer>
       </div>
     </div>
   );

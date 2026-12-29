@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Award, FileText, History, LayoutDashboard, Settings, ShoppingBag, ShoppingCart, Smartphone, Users, Wallet,
@@ -91,6 +91,8 @@ export default function App() {
   const [posPayMethod, setPosPayMethod] = useState('BANK');
   const [posCustId, setPosCustId] = useState('');
   const [receiptOrder, setReceiptOrder] = useState(null);
+  const [posSubmitting, setPosSubmitting] = useState(false);
+  const posLock = useRef(false);
 
   // Sub-tabs
   const [masterSubTab, setMasterSubTab] = useState('sellers');
@@ -387,13 +389,31 @@ export default function App() {
 
   const handlePosSubmit = async (e) => {
     e.preventDefault();
-    const rawUnit = db.iphone_units.find(u => u.id === posUnitId);
+    if (posLock.current) return;
+
+    const rawUnit = db.iphone_units.find((u) => u.id === posUnitId);
     const check = apiService.assertCanSellUnit(user, rawUnit, perms);
-    if (!check.ok) return notify(check.error, 'error');
+    if (!check.ok) return notify(check.error, "error");
+
     const price = Number(posPrice || 0);
+    if (price <= 0) return notify("Harga jual harus lebih dari 0.", "error");
     if (isSeller && price < rawUnit.minimum_price) {
-      return notify(`Harga di bawah minimum (${formatRp(rawUnit.minimum_price)}).`, 'error');
+      return notify(
+        `Harga di bawah minimum (${formatRp(rawUnit.minimum_price)}).`,
+        "error",
+      );
     }
+
+    const customer =
+      db.customers.find((c) => c.id === posCustId)?.name || "Customer Umum";
+    const ok = window.confirm(
+      `Proses penjualan ini?\n\n${rawUnit.model}\nIMEI: ${rawUnit.imei_1}\nHarga: ${formatRp(price)}\nCustomer: ${customer}\nBayar: ${posPayMethod}`,
+    );
+    if (!ok) return;
+
+    posLock.current = true;
+    if (posSubmitting) return;
+    setPosSubmitting(true);
     try {
       const sale = await salesAPI.create({
         unit_id: rawUnit.id,
@@ -403,15 +423,36 @@ export default function App() {
         customer_id: db._backend_customers && posCustId ? posCustId : undefined,
       });
       const saleObj = saleFromBackend(sale);
-      await loadBackendData(user.role);
       setReceiptOrder(saleObj);
-      setPosUnitId('');
+      setPosModelFilter("");
+      setPosUnitId("");
       setPosPrice(0);
       setPosExtraCost(0);
-      addAudit('POS_SALE', `${saleObj.invoice} ${saleObj.model} (${saleObj.status})`);
-      notify(isSeller ? `Transaksi ${saleObj.invoice} diajukan (PENDING).` : `Transaksi ${saleObj.invoice} selesai!`);
+      setPosCustId("");
+      setPosPayMethod("BANK");
+      addAudit(
+        "POS_SALE",
+        `${saleObj.invoice} ${saleObj.model} (${saleObj.status})`,
+      );
+      notify(
+        isSeller
+          ? `Transaksi ${saleObj.invoice} diajukan (PENDING).`
+          : `Transaksi ${saleObj.invoice} selesai!`,
+      );
+      try {
+        await loadBackendData(user.role);
+      } catch (err) {
+        console.error("Gagal refresh data:", err);
+        notify(
+          "Transaksi tersimpan, tapi data gagal dimuat ulang. Refresh halaman.",
+          "error",
+        );
+      }
     } catch (err) {
-      notify(getApiErrorMessage(err, 'Gagal membuat transaksi.'), 'error');
+      notify(getApiErrorMessage(err, "Gagal membuat transaksi."), "error");
+    } finally {
+      posLock.current = false;
+      setPosSubmitting(false);
     }
   };
 
@@ -775,7 +816,7 @@ const inputCls = dark
     notify, updateDb, addAudit, isSuperAdmin, isAdmin, isSeller, isCoreTeam, isRegularSeller, perms,
     roleUnits, coreCounts, filteredStock, trashUnits, metrics, sellerStats,
     navItems, posUnits, selectedPosUnit, canExport, canViewQc,
-    bgMain, card, subText, inputCls, handleSavePermission,
+    bgMain, card, subText, inputCls, handleSavePermission, posSubmitting,
     handlePosSubmit, handleVerifySale, handleToggleSellerGroup, handleSoftDelete, handleRestoreUnit,
     handleBulkUpdate, handleSaveUnit, handleSaveMaster, handleDeleteMaster, handleSavePurchase, handleDeletePurchase,
     handleToggleInstallmentPaid, handleSaveProfitSplit, handleCreateCashTx,
