@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useState, useMemo } from "react";
 import {
   Check,
   Edit3,
@@ -9,6 +9,9 @@ import {
   Plus,
   Search,
   Trash2,
+  Smartphone,
+  Tag,
+  Lock,
 } from "lucide-react";
 import { INTERNAL_CATEGORIES, UNIT_STATUSES } from "../constants/index.js";
 import { SERIES_LIST } from "../data/appleCatalog.js";
@@ -21,6 +24,7 @@ import {
 import ColorSwatch from "../components/ui/ColorSwatch.jsx";
 import PhoneColorPreview from "../components/ui/PhoneColorPreview.jsx";
 import SearchableModelDropdown from "../components/ui/SearchableModelDropdown.jsx";
+import Select from "../components/ui/Select.jsx";
 import StatusBadge from "../components/ui/StatusBadge.jsx";
 import { AppContext } from "../context/AppContext.jsx";
 
@@ -91,6 +95,28 @@ export default function StockPage() {
     }
   };
   const isGrid = view === "grid";
+
+  const seriesOptions = useMemo(() => [
+    { value: "ALL", label: "Semua Seri" },
+    ...SERIES_LIST.map((s) => ({ value: s, label: s })),
+  ], []);
+
+  const handleSeriesChange = (val) => {
+    setStockSeriesFilter(val);
+    setStockModelFilter("");
+  };
+
+  const statusOptions = useMemo(() => [
+    { value: "ALL", label: "Semua Status" },
+    ...UNIT_STATUSES.map((s) => ({ value: s, label: s })),
+  ], []);
+
+  const simOptions = useMemo(() => [
+    { value: "ALL", label: "Semua Status SIM" },
+    { value: "LOCKED", label: "SIM LOCKED" },
+    { value: "ATT", label: "AT&T Locked" },
+    { value: "UNLOCKED", label: "NO SIM RESTRICTIONS" },
+  ], []);
 
   const line = dark ? "border-white/[0.08]" : "border-zinc-200";
   const divide = dark ? "divide-white/[0.08]" : "divide-zinc-200";
@@ -225,22 +251,15 @@ export default function StockPage() {
                 className={`${field} pl-9`}
               />
             </div>
-            <select
-              aria-label="Seri"
+            <Select
+              icon={Smartphone}
+              ariaLabel="Seri"
               value={stockSeriesFilter}
-              onChange={(e) => {
-                setStockSeriesFilter(e.target.value);
-                setStockModelFilter("");
-              }}
-              className={field}
-            >
-              <option value="ALL">Semua Seri</option>
-              {SERIES_LIST.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+              onChange={handleSeriesChange}
+              options={seriesOptions}
+              dark={dark}
+              className="w-full min-w-0 rounded-lg"
+            />
             <div className="min-w-0 lg:col-span-3">
               <SearchableModelDropdown
                 value={stockModelFilter}
@@ -250,49 +269,41 @@ export default function StockPage() {
                 dark={dark}
               />
             </div>
-            <select
-              aria-label="Kategori"
+            <Select
+              icon={Tag}
+              ariaLabel="Kategori"
               value={stockCatFilter}
-              onChange={(e) => setStockCatFilter(e.target.value)}
-              className={field}
-            >
-              <option value="ALL">
-                {officialOnly ? "Semua Resmi" : "Semua Kategori"}
-              </option>
-              <option value="iBox">iBox</option>
-              <option value="Bea Cukai">Bea Cukai</option>
-              {!officialOnly && (
-                <>
-                  <option value="Inter">Inter</option>
-                  <option value="WiFi Only">WiFi Only</option>
-                </>
-              )}
-            </select>
-            <select
-              aria-label="Status"
+              onChange={setStockCatFilter}
+              options={[
+                { value: "ALL", label: officialOnly ? "Semua Resmi" : "Semua Kategori" },
+                { value: "iBox", label: "iBox" },
+                { value: "Bea Cukai", label: "Bea Cukai" },
+                ...(!officialOnly ? [
+                  { value: "Inter", label: "Inter" },
+                  { value: "WiFi Only", label: "WiFi Only" },
+                ] : []),
+              ]}
+              dark={dark}
+              className="w-full min-w-0 rounded-lg"
+            />
+            <Select
+              ariaLabel="Status"
               value={stockStatusFilter}
-              onChange={(e) => setStockStatusFilter(e.target.value)}
-              className={field}
-            >
-              <option value="ALL">Semua Status</option>
-              {UNIT_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+              onChange={setStockStatusFilter}
+              options={statusOptions}
+              dark={dark}
+              className="w-full min-w-0 rounded-lg"
+            />
             {!officialOnly && (
-              <select
-                aria-label="Status SIM"
+              <Select
+                icon={Lock}
+                ariaLabel="Status SIM"
                 value={stockSimFilter}
-                onChange={(e) => setStockSimFilter(e.target.value)}
-                className={field}
-              >
-                <option value="ALL">Semua Status SIM</option>
-                <option value="LOCKED">SIM LOCKED</option>
-                <option value="ATT">AT&T Locked</option>
-                <option value="UNLOCKED">NO SIM RESTRICTIONS</option>
-              </select>
+                onChange={setStockSimFilter}
+                options={simOptions}
+                dark={dark}
+                className="w-full min-w-0 rounded-lg"
+              />
             )}
           </div>
 

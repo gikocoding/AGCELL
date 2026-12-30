@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { useState, useMemo } from "react";
+import { Loader2, Smartphone, X } from "lucide-react";
 import {
   ALL_OP_IDS,
   BEA_CUKAI_REG_OPTIONS,
@@ -18,6 +18,7 @@ import {
 import ImeiInputWithCorrection from "../ui/ImeiInputWithCorrection.jsx";
 import OperatorMultiSelect from "../ui/OperatorMultiSelect.jsx";
 import RupiahInput from "../ui/RupiahInput.jsx";
+import Select from "../ui/Select.jsx";
 import ConfirmDialog from "../ui/ConfirmDialog.jsx";
 import { useConfirm } from "../../hooks/useConfirm.js";
 
@@ -175,6 +176,66 @@ export default function UnitFormModal({
   const labelCls =
     "block text-[10px] font-bold uppercase tracking-wide opacity-75 mb-1";
 
+  const seriesOptions = useMemo(
+    () => SERIES_LIST.map((s) => ({ value: s, label: s })),
+    []
+  );
+
+  const categoryOptions = useMemo(() => [
+    { value: "iBox", label: "iBox" },
+    { value: "Bea Cukai", label: "Bea Cukai" },
+    { value: "Inter", label: "Inter" },
+    { value: "WiFi Only", label: "WiFi Only" },
+  ], []);
+
+  const regionCodeOptions = useMemo(
+    () => IBOX_REGION_CODES.map((r) => ({ value: r.code, label: r.label })),
+    []
+  );
+
+  const imeiRegOptions = useMemo(
+    () => BEA_CUKAI_REG_OPTIONS.map((o) => ({ value: o, label: o })),
+    []
+  );
+
+  const modelOptions = useMemo(
+    () => Object.keys(APPLE_CATALOG[series]).map((m) => ({ value: m, label: m })),
+    [series]
+  );
+
+  const colorOptions = useMemo(
+    () => spec.colors.map((c) => ({ value: c, label: c })),
+    [spec.colors]
+  );
+
+  const storageOptions = useMemo(
+    () => spec.storages.map((st) => ({ value: st, label: st })),
+    [spec.storages]
+  );
+
+  const simStatusOptions = useMemo(() => [
+    { value: SIM_LOCKED_LABEL, label: SIM_LOCKED_LABEL },
+    { value: SIM_UNLOCKED_LABEL, label: SIM_UNLOCKED_LABEL },
+  ], []);
+
+  const carrierOptions = useMemo(
+    () => LOCKED_CARRIER_OPTIONS.map((c) => ({ value: c, label: c })),
+    []
+  );
+
+  const visibilityOptions = useMemo(
+    () => VISIBILITY_OPTIONS.map((v) => ({ value: v, label: v })),
+    []
+  );
+
+  const handleSeriesChange = (newSeries) => {
+    setSeries(newSeries);
+    const m = Object.keys(APPLE_CATALOG[newSeries])[0];
+    setModel(m);
+    setColor(APPLE_CATALOG[newSeries][m].colors[0]);
+    setStorage(APPLE_CATALOG[newSeries][m].storages[0]);
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
       <form
@@ -191,29 +252,24 @@ export default function UnitFormModal({
           </button>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <select
+          <Select
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className={`px-3 py-2 rounded-xl text-xs ${inputCls}`}
-          >
-            <option value="iBox">iBox</option>
-            <option value="Bea Cukai">Bea Cukai</option>
-            <option value="Inter">Inter</option>
-            <option value="WiFi Only">WiFi Only</option>
-          </select>
+            onChange={setCategory}
+            options={categoryOptions}
+            dark={dark}
+            ariaLabel="Kategori"
+            className="rounded-xl text-xs"
+          />
           <div className={`grid ${mark("regionCode")}`}>
             {category === "iBox" ? (
-              <select
+              <Select
                 value={regionCode}
-                onChange={(e) => setRegionCode(e.target.value)}
-                className={`px-3 py-2 rounded-xl text-xs ${inputCls}`}
-              >
-                {IBOX_REGION_CODES.map((r) => (
-                  <option key={r.code} value={r.code}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setRegionCode}
+                options={regionCodeOptions}
+                dark={dark}
+                ariaLabel="Region Code"
+                className="rounded-xl text-xs"
+              />
             ) : (
               <input
                 value={regionCode}
@@ -225,70 +281,49 @@ export default function UnitFormModal({
           </div>
         </div>
         {category === "Bea Cukai" && (
-          <select
+          <Select
             value={imeiRegStatus}
-            onChange={(e) => setImeiRegStatus(e.target.value)}
-            className={`w-full px-3 py-2 rounded-xl text-xs ${inputCls}`}
-          >
-            {BEA_CUKAI_REG_OPTIONS.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
+            onChange={setImeiRegStatus}
+            options={imeiRegOptions}
+            dark={dark}
+            ariaLabel="Status Registrasi IMEI"
+            className="w-full rounded-xl text-xs"
+          />
         )}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <select
+          <Select
+            icon={Smartphone}
             value={series}
-            onChange={(e) => {
-              const s = e.target.value;
-              setSeries(s);
-              const m = Object.keys(APPLE_CATALOG[s])[0];
-              setModel(m);
-              setColor(APPLE_CATALOG[s][m].colors[0]);
-              setStorage(APPLE_CATALOG[s][m].storages[0]);
-            }}
-            className={`px-2 py-2 rounded-xl text-xs ${inputCls}`}
-          >
-            {SERIES_LIST.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          <select
+            onChange={handleSeriesChange}
+            options={seriesOptions}
+            dark={dark}
+            ariaLabel="Seri iPhone"
+            className="rounded-xl text-xs px-2"
+          />
+          <Select
             value={model}
-            onChange={(e) => setModel(e.target.value)}
-            className={`px-2 py-2 rounded-xl text-xs ${inputCls}`}
-          >
-            {Object.keys(APPLE_CATALOG[series]).map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-          <select
+            onChange={setModel}
+            options={modelOptions}
+            dark={dark}
+            ariaLabel="Model"
+            className="rounded-xl text-xs px-2"
+          />
+          <Select
             value={color}
-            onChange={(e) => setColor(e.target.value)}
-            className={`px-2 py-2 rounded-xl text-xs ${inputCls}`}
-          >
-            {spec.colors.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <select
+            onChange={setColor}
+            options={colorOptions}
+            dark={dark}
+            ariaLabel="Warna"
+            className="rounded-xl text-xs px-2"
+          />
+          <Select
             value={storage}
-            onChange={(e) => setStorage(e.target.value)}
-            className={`px-2 py-2 rounded-xl text-xs ${inputCls}`}
-          >
-            {spec.storages.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
+            onChange={setStorage}
+            options={storageOptions}
+            dark={dark}
+            ariaLabel="Storage"
+            className="rounded-xl text-xs px-2"
+          />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -331,26 +366,23 @@ export default function UnitFormModal({
         )}
         {needsSim && (
           <div className="p-3 rounded-xl border border-white/10 space-y-2">
-            <select
+            <Select
               value={simStatus}
-              onChange={(e) => setSimStatus(e.target.value)}
-              className={`w-full px-3 py-2 rounded-xl text-xs ${inputCls}`}
-            >
-              <option value={SIM_LOCKED_LABEL}>{SIM_LOCKED_LABEL}</option>
-              <option value={SIM_UNLOCKED_LABEL}>{SIM_UNLOCKED_LABEL}</option>
-            </select>
+              onChange={setSimStatus}
+              options={simStatusOptions}
+              dark={dark}
+              ariaLabel="Status SIM"
+              className="w-full rounded-xl text-xs"
+            />
             {isSimLockedStatus(simStatus) && (
-              <select
+              <Select
                 value={lockedCarrier}
-                onChange={(e) => setLockedCarrier(e.target.value)}
-                className={`w-full px-3 py-2 rounded-xl text-xs border-[#D4AF37] ${inputCls}`}
-              >
-                {LOCKED_CARRIER_OPTIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                onChange={setLockedCarrier}
+                options={carrierOptions}
+                dark={dark}
+                ariaLabel="Locked Carrier"
+                className="w-full rounded-xl text-xs border-[#D4AF37]"
+              />
             )}
             <OperatorMultiSelect value={conn} onChange={setConn} dark={dark} />
           </div>
@@ -409,17 +441,14 @@ export default function UnitFormModal({
           </p>
         )}
         <div className="flex justify-between items-center gap-2 pt-2">
-          <select
+          <Select
             value={visibility}
-            onChange={(e) => setVisibility(e.target.value)}
-            className={`px-3 py-2 rounded-xl text-xs ${inputCls}`}
-          >
-            {VISIBILITY_OPTIONS.map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
+            onChange={setVisibility}
+            options={visibilityOptions}
+            dark={dark}
+            ariaLabel="Visibilitas"
+            className="rounded-xl text-xs"
+          />
           <div className="flex gap-2">
             <button
               type="button"

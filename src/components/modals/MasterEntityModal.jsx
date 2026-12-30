@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Loader2, X } from "lucide-react";
 import RupiahInput from "../ui/RupiahInput.jsx";
+import Select from "../ui/Select.jsx";
 
 const isValidPhone = (value) =>
   /^(\+62|62|0)\d{7,13}$/.test(value.replace(/[\s\-().]/g, ""));
@@ -191,19 +192,20 @@ export default function MasterEntityModal({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wide opacity-75 mb-1">
+                <label htmlFor="seller-group-select" className="block text-[10px] font-bold uppercase tracking-wide opacity-75 mb-1">
                   Grup Seller
                 </label>
-                <select
+                <Select
+                  id="seller-group-select"
                   value={sellerGroup}
-                  onChange={(e) => setSellerGroup(e.target.value)}
-                  className={fieldCls}
-                >
-                  <option value="Regular Seller">
-                    Regular Seller (iBox & Bea Cukai)
-                  </option>
-                  <option value="Core Team">Core Team (Semua Kategori)</option>
-                </select>
+                  onChange={setSellerGroup}
+                  options={[
+                    { value: "Regular Seller", label: "Regular Seller (iBox & Bea Cukai)" },
+                    { value: "Core Team", label: "Core Team (Semua Kategori)" },
+                  ]}
+                  dark={dark}
+                  className="rounded-xl"
+                />
               </div>
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-wide opacity-75 mb-1">
@@ -236,17 +238,20 @@ export default function MasterEntityModal({
                 {phoneError}
               </div>
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wide opacity-75 mb-1">
+                <label htmlFor="supplier-status-select" className="block text-[10px] font-bold uppercase tracking-wide opacity-75 mb-1">
                   Status
                 </label>
-                <select
+                <Select
+                  id="supplier-status-select"
                   value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                  className={fieldCls}
-                >
-                  <option value="ACTIVE">ACTIVE</option>
-                  <option value="INACTIVE">INACTIVE</option>
-                </select>
+                  onChange={setStatus}
+                  options={[
+                    { value: "ACTIVE", label: "ACTIVE" },
+                    { value: "INACTIVE", label: "INACTIVE" },
+                  ]}
+                  dark={dark}
+                  className="rounded-xl"
+                />
               </div>
             </div>
             <div>

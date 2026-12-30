@@ -1,8 +1,9 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { X, Plus, Trash2, Package, CreditCard, Loader2 } from "lucide-react";
 import { formatDate, formatRp } from "../../lib/format.js";
 import StatusBadge from "../ui/StatusBadge.jsx";
 import RupiahInput from "../ui/RupiahInput.jsx";
+import Select from "../ui/Select.jsx";
 import { AppContext } from "../../context/AppContext.jsx";
 import { purchasesAPI } from "../../services/api.js";
 import { getApiErrorMessage } from "../../lib/backendAdapters.js";
@@ -129,6 +130,17 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
     (u) => !u.is_deleted && !u.batch_id && u.status !== "SOLD",
   );
 
+  const availableUnitOptions = useMemo(
+    () => [
+      { value: "", label: "Pilih unit untuk ditambahkan" },
+      ...availableUnits.map((u) => ({
+        value: u.id,
+        label: `${u.model} - ${u.imei_1} (${u.status})`,
+      })),
+    ],
+    [availableUnits]
+  );
+
   const line = dark ? "border-white/[0.08]" : "border-zinc-200";
   const divide = dark ? "divide-white/[0.08]" : "divide-zinc-200";
   const hover = dark ? "hover:bg-white/[0.05]" : "hover:bg-zinc-100";
@@ -227,16 +239,19 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
                 <div className={`space-y-3 rounded-xl border p-4 ${line}`}>
                   <h4 className="text-sm font-semibold">Catat pembayaran</h4>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <label>
+                    <label htmlFor="purchase-pay-method">
                       <span className={label}>Metode</span>
-                      <select
+                      <Select
+                        id="purchase-pay-method"
                         value={payMethod}
-                        onChange={(e) => setPayMethod(e.target.value)}
-                        className={field}
-                      >
-                        <option value="BANK">BANK</option>
-                        <option value="CASH">CASH</option>
-                      </select>
+                        onChange={setPayMethod}
+                        options={[
+                          { value: "BANK", label: "BANK" },
+                          { value: "CASH", label: "CASH" },
+                        ]}
+                        dark={dark}
+                        className="rounded-lg"
+                      />
                     </label>
                     <div>
                       <span className={label}>Nominal</span>
@@ -286,20 +301,17 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
 
                 {isSuperAdmin && (
                   <div className="flex gap-2">
-                    <select
-                      value={addUnitId}
-                      onChange={(e) => setAddUnitId(e.target.value)}
-                      aria-label="Pilih unit"
-                      disabled={actionLoading.addUnit}
-                      className={`${field} flex-1`}
-                    >
-                      <option value="">Pilih unit untuk ditambahkan</option>
-                      {availableUnits.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.model} - {u.imei_1} ({u.status})
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex-1 min-w-0">
+                      <Select
+                        value={addUnitId}
+                        onChange={setAddUnitId}
+                        options={availableUnitOptions}
+                        ariaLabel="Pilih unit"
+                        dark={dark}
+                        disabled={actionLoading.addUnit}
+                        className="rounded-lg"
+                      />
+                    </div>
                     <button
                       type="button"
                       onClick={handleAddUnit}

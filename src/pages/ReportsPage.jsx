@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useState, useMemo } from "react";
 import { Loader2 } from "lucide-react";
 import { REPORT_TYPES } from "../constants/index.js";
 import { exportCsv } from "../lib/export.js";
@@ -10,6 +10,8 @@ import LoadingSpinner from "../components/ui/LoadingSpinner.jsx";
 import ErrorState from "../components/ui/ErrorState.jsx";
 import EmptyState from "../components/ui/EmptyState.jsx";
 import BonusPanel from "../components/ui/BonusPanel.jsx";
+import Select from "../components/ui/Select.jsx";
+import DateInput from "../components/ui/DateInput.jsx";
 import {
   loadAudit,
   loadCustomers,
@@ -267,6 +269,10 @@ export default function ReportsPage() {
   const hover = dark ? "hover:bg-white/[0.04]" : "hover:bg-zinc-50";
   const field = `h-10 w-full min-w-0 rounded-lg px-3 text-sm outline-none ${inputCls}`;
   const label = `mb-1 block text-xs ${subText}`;
+  const reportOptions = useMemo(
+    () => REPORT_TYPES.map((r) => ({ value: r.id, label: r.label })),
+    []
+  );
   const button = `h-10 rounded-lg border px-4 text-sm font-semibold ${line} ${hover}`;
   const align = (kind) =>
     kind === "rp" ? "text-right tabular-nums" : "text-left";
@@ -279,18 +285,14 @@ export default function ReportsPage() {
     if (reportType === "bonus") {
       return (
         <div className="space-y-4">
-          <select
+          <Select
             value={reportType}
-            onChange={(e) => setReportType(e.target.value)}
-            aria-label="Jenis laporan"
-            className={field}
-          >
-            {REPORT_TYPES.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label}
-              </option>
-            ))}
-          </select>
+            onChange={setReportType}
+            options={reportOptions}
+            dark={dark}
+            ariaLabel="Jenis laporan"
+            className="rounded-lg"
+          />
           <BonusPanel />
         </div>
       );
@@ -309,41 +311,43 @@ export default function ReportsPage() {
       `}</style>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
-        <label className="col-span-2 min-w-0 lg:col-span-1">
+        <label
+          className="col-span-2 min-w-0 lg:col-span-1"
+          htmlFor="report-type-select"
+        >
           <span className={label}>Jenis laporan</span>
-          <select
+          <Select
+            id="report-type-select"
             value={reportType}
-            onChange={(e) => {
-              setReportType(e.target.value);
+            onChange={(val) => {
+              setReportType(val);
               setError("");
             }}
-            className={field}
-          >
-            {REPORT_TYPES.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label}
-              </option>
-            ))}
-          </select>
+            options={reportOptions}
+            dark={dark}
+            className="rounded-lg"
+          />
         </label>
-        <label className="min-w-0">
+        <div className="min-w-0">
           <span className={label}>Dari tanggal</span>
-          <input
-            type="date"
+          <DateInput
             value={startDate}
             onChange={changeDate(setStartDate)}
-            className={field}
+            max={endDate}
+            dark={dark}
+            ariaLabel="Dari tanggal"
           />
-        </label>
-        <label className="min-w-0">
+        </div>
+        <div className="min-w-0">
           <span className={label}>Sampai tanggal</span>
-          <input
-            type="date"
+          <DateInput
             value={endDate}
             onChange={changeDate(setEndDate)}
-            className={field}
+            min={startDate}
+            dark={dark}
+            ariaLabel="Sampai tanggal"
           />
-        </label>
+        </div>
         <button
           type="button"
           onClick={generate}

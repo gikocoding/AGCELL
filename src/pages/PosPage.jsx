@@ -1,8 +1,9 @@
-import { useContext } from "react";
+import { useContext, useMemo } from "react";
 import { Check, MessageCircle, Printer, Loader2 } from "lucide-react";
 import { formatRp } from "../lib/format.js";
 import RupiahInput from "../components/ui/RupiahInput.jsx";
 import SearchableModelDropdown from "../components/ui/SearchableModelDropdown.jsx";
+import Select from "../components/ui/Select.jsx";
 import { AppContext } from "../context/AppContext.jsx";
 
 export default function PosPage() {
@@ -54,6 +55,11 @@ export default function PosPage() {
     setPosUnitId(unit.id);
     setPosPrice(unit.posting_price || unit.official_setor);
   };
+
+  const customerOptions = useMemo(() => [
+    { value: "", label: "Customer Umum" },
+    ...db.customers.map((c) => ({ value: c.id, label: c.name })),
+  ], [db.customers]);
 
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
@@ -156,31 +162,30 @@ export default function PosPage() {
             />
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <label className="min-w-0">
+            <label className="min-w-0" htmlFor="pos-customer-select">
               <span className={label}>Customer</span>
-              <select
+              <Select
+                id="pos-customer-select"
                 value={posCustId}
-                onChange={(e) => setPosCustId(e.target.value)}
-                className={field}
-              >
-                <option value="">Customer Umum</option>
-                {db.customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setPosCustId}
+                options={customerOptions}
+                dark={dark}
+                className="w-full min-w-0 rounded-lg"
+              />
             </label>
-            <label className="min-w-0">
+            <label className="min-w-0" htmlFor="pos-payment-method">
               <span className={label}>Metode bayar</span>
-              <select
+              <Select
+                id="pos-payment-method"
                 value={posPayMethod}
-                onChange={(e) => setPosPayMethod(e.target.value)}
-                className={field}
-              >
-                <option value="BANK">Transfer BCA</option>
-                <option value="CASH">Tunai Toko</option>
-              </select>
+                onChange={setPosPayMethod}
+                options={[
+                  { value: "BANK", label: "Transfer BCA" },
+                  { value: "CASH", label: "Tunai Toko" },
+                ]}
+                dark={dark}
+                className="w-full min-w-0 rounded-lg"
+              />
             </label>
           </div>
           {selectedPosUnit && (

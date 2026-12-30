@@ -1,9 +1,10 @@
-import { useContext, useState } from "react";
+import { useContext, useState, useMemo } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { formatDate, formatDateTime, formatRp } from "../lib/format.js";
 import { calculateProfitSplit } from "../lib/profitSplit.js";
 import ProfitSplitEditor from "../components/modals/ProfitSplitEditor.jsx";
 import RupiahInput from "../components/ui/RupiahInput.jsx";
+import Select from "../components/ui/Select.jsx";
 import StatusBadge from "../components/ui/StatusBadge.jsx";
 import { AppContext } from "../context/AppContext.jsx";
 
@@ -52,6 +53,11 @@ export default function FinancePage() {
   const [cashTxSaving, setCashTxSaving] = useState(false);
   const [instLoading, setInstLoading] = useState({});
 
+  const accountOptions = useMemo(
+    () => db.cash_accounts.map((a) => ({ value: a.id, label: a.name })),
+    [db.cash_accounts]
+  );
+
   const submitCashTx = async (e) => {
     if (cashTxSaving) return;
     setCashTxSaving(true);
@@ -99,30 +105,32 @@ export default function FinancePage() {
           <form onSubmit={submitCashTx} className={`${panel} p-4`}>
             <h4 className="mb-3 text-sm font-semibold">Catat transaksi kas</h4>
             <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_2fr_auto]">
-              <label>
+              <label htmlFor="cash-tx-type">
                 <span className={label}>Jenis</span>
-                <select
+                <Select
+                  id="cash-tx-type"
                   value={txForm.type}
-                  onChange={set("type")}
-                  className={field}
-                >
-                  <option value="IN">Uang masuk</option>
-                  <option value="OUT">Uang keluar</option>
-                </select>
+                  onChange={(val) => setTxForm((f) => ({ ...f, type: val }))}
+                  options={[
+                    { value: "IN", label: "Uang masuk" },
+                    { value: "OUT", label: "Uang keluar" },
+                  ]}
+                  dark={dark}
+                  className="rounded-lg"
+                />
               </label>
-              <label>
+              <label htmlFor="cash-tx-account">
                 <span className={label}>Akun</span>
-                <select
+                <Select
+                  id="cash-tx-account"
                   value={txForm.account_id}
-                  onChange={set("account_id")}
-                  className={field}
-                >
-                  {db.cash_accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) =>
+                    setTxForm((f) => ({ ...f, account_id: val }))
+                  }
+                  options={accountOptions}
+                  dark={dark}
+                  className="rounded-lg"
+                />
               </label>
               <div>
                 <span className={label}>Nominal</span>
@@ -139,6 +147,7 @@ export default function FinancePage() {
                   value={txForm.note}
                   onChange={set("note")}
                   className={field}
+                  placeholder="cth: pembelian unit terbaru"
                 />
               </label>
               <button

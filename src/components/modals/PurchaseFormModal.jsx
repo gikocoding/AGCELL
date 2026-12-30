@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Loader2, X } from "lucide-react";
 import RupiahInput from "../ui/RupiahInput.jsx";
+import Select from "../ui/Select.jsx";
 
 const localToday = () => {
   const d = new Date();
@@ -213,19 +214,22 @@ export default function PurchaseFormModal({
             />
           </div>
           <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wide opacity-75 mb-1">
+            <label htmlFor="po-status-select" className="block text-[10px] font-bold uppercase tracking-wide opacity-75 mb-1">
               Status PO
             </label>
-            <select
+            <Select
+              id="po-status-select"
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className={fieldCls}
-            >
-              <option value="ORDERED">ORDERED</option>
-              <option value="PARTIAL">PARTIAL</option>
-              <option value="RECEIVED">RECEIVED</option>
-              <option value="CANCELLED">CANCELLED</option>
-            </select>
+              onChange={setStatus}
+              options={[
+                { value: "ORDERED", label: "ORDERED" },
+                { value: "PARTIAL", label: "PARTIAL" },
+                { value: "RECEIVED", label: "RECEIVED" },
+                { value: "CANCELLED", label: "CANCELLED" },
+              ]}
+              dark={dark}
+              className="rounded-xl"
+            />
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
