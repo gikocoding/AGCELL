@@ -499,6 +499,24 @@ export default function App() {
     }
   };
 
+    const handleCancelSale = async (sale) => {
+      if (!isSuperAdmin || !sale) return;
+      const reason = window.prompt(`Alasan membatalkan ${sale.invoice}?`);
+      if (reason === null) return;
+      if (!reason.trim())
+        return notify("Alasan pembatalan wajib diisi.", "error");
+      try {
+        await salesAPI.cancel(sale.id, reason.trim());
+        await loadBackendData(user.role);
+        notify(`${sale.invoice} dibatalkan.`);
+      } catch (err) {
+        notify(
+          getApiErrorMessage(err, "Gagal membatalkan transaksi."),
+          "error",
+        );
+      }
+    };
+
   const handleCreateCashTx = async (e) => {
     e.preventDefault();
     if (!isSuperAdmin) return;
@@ -896,7 +914,7 @@ const inputCls = dark
     notify, updateDb, addAudit, isSuperAdmin, isAdmin, isSeller, isCoreTeam, isRegularSeller, perms,
     roleUnits, coreCounts, filteredStock, trashUnits, metrics, sellerStats,
     navItems, posUnits, selectedPosUnit, canExport, canViewQc,
-    bgMain, card, subText, inputCls, handleSavePermission, posSubmitting, handleFinishWarranty,
+    bgMain, card, subText, inputCls, handleSavePermission, posSubmitting, handleFinishWarranty, handleCancelSale,
     handlePosSubmit, handleVerifySale, handleToggleSellerGroup, handleToggleSellerActive, handleSoftDelete, handleRestoreUnit,
     handleBulkUpdate, handleSaveUnit, handleSaveMaster, handleDeleteMaster, handleSavePurchase, handleDeletePurchase,
     handleToggleInstallmentPaid, handleSaveProfitSplit, handleCreateCashTx,

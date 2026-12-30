@@ -35,6 +35,7 @@ export default function PosPage() {
     inputCls,
     handlePosSubmit,
     handleVerifySale,
+    handleCancelSale,
   } = useContext(AppContext);
 
   const line = dark ? "border-white/[0.08]" : "border-zinc-200";
@@ -273,16 +274,60 @@ export default function PosPage() {
                     </div>
                   </div>
                   {isSuperAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => handleVerifySale(s)}
-                      className={`h-9 shrink-0 rounded-lg border px-3 text-xs font-semibold ${line} ${hover}`}
-                    >
-                      Verifikasi
-                    </button>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleVerifySale(s)}
+                        className={`h-9 rounded-lg border px-3 text-xs font-semibold ${line} ${hover}`}
+                      >
+                        Verifikasi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCancelSale(s)}
+                        className={`h-9 rounded-lg border px-3 text-xs font-semibold text-red-400 ${line} ${hover}`}
+                      >
+                        Tolak
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}
+            </div>
+          </section>
+        )}
+
+        {isSuperAdmin && db.sales.some((s) => s.status === "VERIFIED") && (
+          <section className={box}>
+            <h3 className="mb-2 text-sm font-semibold">
+              10 transaksi terakhir
+            </h3>
+            <div className={`divide-y ${divide}`}>
+              {db.sales
+                .filter((s) => s.status === "VERIFIED")
+                .slice(0, 10)
+                .map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between gap-3 py-2 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate">
+                        {s.invoice}, {s.model}
+                      </div>
+                      <div className={`text-xs ${subText}`}>
+                        {formatRp(s.actual_selling_price)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCancelSale(s)}
+                      className={`h-9 shrink-0 rounded-lg border px-3 text-xs font-semibold text-red-400 ${line} ${hover}`}
+                    >
+                      Batalkan
+                    </button>
+                  </div>
+                ))}
             </div>
           </section>
         )}

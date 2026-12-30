@@ -1,5 +1,9 @@
 import { Check, Radio } from 'lucide-react';
-import { ALL_OP_IDS, NON_ACTIVE_CONN_OPTIONS } from '../../constants/index.js';
+import {
+  ALL_OP_IDS,
+  INDONESIAN_OPERATORS,
+  NON_ACTIVE_CONN_OPTIONS,
+} from "../../constants/index.js";
 
 export default function OperatorMultiSelect({ value = [], onChange, dark }) {
   const activeOps = value.filter(v => ALL_OP_IDS.includes(v));
