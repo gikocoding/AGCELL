@@ -9,6 +9,15 @@ import { getApiErrorMessage } from "../lib/backendAdapters.js";
 import LoadingSpinner from "../components/ui/LoadingSpinner.jsx";
 import ErrorState from "../components/ui/ErrorState.jsx";
 import EmptyState from "../components/ui/EmptyState.jsx";
+import BonusPanel from "../components/ui/BonusPanel.jsx";
+import {
+  loadAudit,
+  loadCustomers,
+  loadDistribution,
+  loadInstallments,
+  loadPnl,
+  loadSuppliers,
+} from "../lib/localReports.js";
 
 const SALE_BASE = [
   ["Invoice", "invoice"],
@@ -115,6 +124,66 @@ const REPORTS = {
       ),
     columns: CASH,
   },
+  customer: {
+    load: loadCustomers,
+    columns: [
+      ["Nama", "name"],
+      ["Telepon", "phone"],
+      ["Transaksi", "count"],
+      ["Total Belanja", "total", "rp"],
+    ],
+  },
+  supplier: {
+    load: loadSuppliers,
+    columns: [
+      ["Nama", "name"],
+      ["Jumlah PO", "count"],
+      ["Total Pembelian", "total", "rp"],
+      ["Sisa Hutang", "payable", "rp"],
+    ],
+  },
+  installment: {
+    load: loadInstallments,
+    columns: [
+      ["Bulan ke", "month"],
+      ["Jatuh Tempo", "due_date", "date"],
+      ["Nominal", "amount", "rp"],
+      ["Status", "status"],
+      ["Tanggal Bayar", "paid_at", "date"],
+    ],
+  },
+  audit: {
+    load: loadAudit,
+    columns: [
+      ["Waktu", "at", "date"],
+      ["User", "user"],
+      ["Role", "role"],
+      ["Aksi", "action"],
+      ["Detail", "detail"],
+    ],
+  },
+  pnl: {
+    load: loadPnl,
+    columns: [
+      ["Bulan", "month"],
+      ["Margin Toko", "margin", "rp"],
+      ["Cicilan", "installment", "rp"],
+      ["Pengeluaran", "expense", "rp"],
+      ["Laba Bersih", "net", "rp"],
+    ],
+  },
+  distribution: {
+    load: loadDistribution,
+    columns: [
+      ["Bulan", "month"],
+      ["Laba Bersih", "net", "rp"],
+      ["Founder", "founder", "rp"],
+      ["Investor", "investor", "rp"],
+      ["Core Team", "coreTeam", "rp"],
+      ["Kas", "companyCash", "rp"],
+      ["Defisit", "deficit", "rp"],
+    ],
+  },
 };
 
 const display = (value, kind) => {
@@ -154,7 +223,14 @@ export default function ReportsPage() {
         ...(startDate && { start_date: startDate }),
         ...(endDate && { end_date: endDate }),
       };
-      let data = await reportsAPI.getReport(report.type, params);
+            let data = report.load
+              ? await report.load({
+                  db,
+                  params,
+                  start: startDate,
+                  end: endDate,
+                })
+              : await reportsAPI.getReport(report.type, params);
       if (report.filter) data = data.filter((r) => report.filter(r, db));
       if (report.sort) data = [...data].sort(report.sort);
       setResult({
@@ -198,6 +274,27 @@ export default function ReportsPage() {
     kind === "rp" && !NO_TOTAL.includes(key)
       ? rows.reduce((s, r) => s + (Number(r[key]) || 0), 0)
       : null;
+
+  
+    if (reportType === "bonus") {
+      return (
+        <div className="space-y-4">
+          <select
+            value={reportType}
+            onChange={(e) => setReportType(e.target.value)}
+            aria-label="Jenis laporan"
+            className={field}
+          >
+            {REPORT_TYPES.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+          <BonusPanel />
+        </div>
+      );
+    }
 
   return (
     <div className="space-y-4">

@@ -425,6 +425,12 @@ export const permissionsAPI = {
   get: async () => (await api.get("/master/permissions")).data,
 };
 
+export const bonusAPI = {
+  list: async (month) =>
+    (await api.get("/bonuses", { params: { month } })).data,
+  save: async (data) => (await api.post("/bonuses", data)).data,
+};
+
 initializeAuth();
 
 export default api;

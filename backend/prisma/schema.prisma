@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-1.1.x", "debian-openssl-3.0.x"]
 }
 
 datasource db {
@@ -483,4 +484,15 @@ model AuditLog {
   @@index([action])
   @@index([entity_type, entity_id])
   @@map("audit_logs")
+}
+
+model SellerBonus {
+  id         String   @id @default(cuid())
+  month      String
+  seller_id  String
+  amount     BigInt
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([month, seller_id])
+  @@map("seller_bonuses")
 }
