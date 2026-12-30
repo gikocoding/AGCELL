@@ -233,6 +233,7 @@ export const masterAPI = {
       });
       return response.data;
     },
+    toggleActive: (id, active) => api.patch(`/users/${id}/active`, { active }),
   },
 
   suppliers: {
@@ -418,6 +419,10 @@ export const installmentsAPI = {
 
 export const auditAPI = {
   getAll: async () => (await api.get("/audit-logs")).data,
+};
+
+export const permissionsAPI = {
+  get: async () => (await api.get("/master/permissions")).data,
 };
 
 initializeAuth();

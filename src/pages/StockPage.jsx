@@ -1,5 +1,6 @@
 import { useContext, useState } from "react";
 import {
+  Check,
   Edit3,
   Eye,
   LayoutGrid,
@@ -47,7 +48,7 @@ export default function StockPage() {
     setUnitModalOpen,
     setEditingUnit,
     setDetailUnit,
-    updateDb,
+    handleFinishWarranty,
     isSuperAdmin,
     isSeller,
     isCoreTeam,
@@ -89,6 +90,7 @@ export default function StockPage() {
   const action = `h-9 rounded-lg border px-3 text-xs font-semibold ${line} ${hover}`;
   const showList = isSeller || stockSubTab === "list";
   const canAdd = isSuperAdmin || (isSeller && perms.sellerCanSubmitUnit);
+  const officialOnly = isRegularSeller && perms.regularOfficialOnly;
 
   const hasFilter =
     stockSearch ||
@@ -152,13 +154,15 @@ export default function StockPage() {
       {(isRegularSeller || isCoreTeam) && (
         <div>
           <h3 className="text-lg font-semibold">
-            {isRegularSeller
+            {officialOnly
               ? "Katalog Resmi AG CELL (iBox & Bea Cukai)"
-              : "Katalog Lengkap Core Team"}
+              : isRegularSeller
+                ? "Katalog AG CELL"
+                : "Katalog Lengkap Core Team"}
           </h3>
           <p className={`text-sm ${subText}`}>
             {isRegularSeller
-              ? `Produk resmi bergaransi. ${roleUnits.filter((u) => u.status === "AVAILABLE").length} unit tersedia.`
+              ? `${officialOnly ? "Produk resmi bergaransi. " : ""}${roleUnits.filter((u) => u.status === "AVAILABLE").length} unit tersedia.`
               : "iBox & Bea Cukai adalah produk resmi. Inter & WiFi Only khusus Core Team (non-resmi)."}
           </p>
         </div>
@@ -234,11 +238,11 @@ export default function StockPage() {
               className={field}
             >
               <option value="ALL">
-                {isRegularSeller ? "Semua Resmi" : "Semua Kategori"}
+                {officialOnly ? "Semua Resmi" : "Semua Kategori"}
               </option>
               <option value="iBox">iBox</option>
               <option value="Bea Cukai">Bea Cukai</option>
-              {!isRegularSeller && (
+              {!officialOnly && (
                 <>
                   <option value="Inter">Inter</option>
                   <option value="WiFi Only">WiFi Only</option>
@@ -258,7 +262,7 @@ export default function StockPage() {
                 </option>
               ))}
             </select>
-            {!isRegularSeller && (
+            {!officialOnly && (
               <select
                 aria-label="Status SIM"
                 value={stockSimFilter}
@@ -353,32 +357,193 @@ export default function StockPage() {
               const access = getSellerAccessBadge(u, perms);
               const locked =
                 requiresSimAndActivation(u) && isSimLockedStatus(u.sim_status);
+              const selected = isSuperAdmin && bulkIds.includes(u.id);
+              const battery = Math.max(
+                0,
+                Math.min(100, Number(u.battery_health) || 0),
+              );
+
+              const select = isSuperAdmin && (
+                <label className="relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center">
+                  <input
+                    type="checkbox"
+                    aria-label={`Pilih ${u.model}`}
+                    checked={selected}
+                    className="peer sr-only"
+                    onChange={(e) =>
+                      setBulkIds((prev) =>
+                        e.target.checked
+                          ? [...prev, u.id]
+                          : prev.filter((x) => x !== u.id),
+                      )
+                    }
+                  />
+                  <span
+                    className={`flex h-5 w-5 items-center justify-center rounded-md border transition peer-focus-visible:ring-2 peer-focus-visible:ring-[#D4AF37] ${
+                      selected
+                        ? "border-[#D4AF37] bg-[#D4AF37] text-black"
+                        : dark
+                          ? "border-white/25 bg-black/30"
+                          : "border-zinc-300 bg-white"
+                    }`}
+                  >
+                    {selected && <Check size={13} strokeWidth={3} />}
+                  </span>
+                </label>
+              );
+
+              const tags = (
+                <div className="flex flex-wrap gap-1">
+                  <span className={tag}>
+                    {u.category} {u.region_code}
+                  </span>
+                  {isCoreTeam && INTERNAL_CATEGORIES.includes(u.category) && (
+                    <span className={`${tag} text-[#D4AF37]`}>
+                      Core Team only
+                    </span>
+                  )}
+                  {!isSeller && (
+                    <span
+                      className={`rounded border px-1.5 py-0.5 text-xs ${access.cls}`}
+                    >
+                      {access.label}
+                    </span>
+                  )}
+                  {locked && !officialOnly && (
+                    <span className={`${tag} text-amber-500`}>
+                      {u.locked_carrier || "LOCKED"}
+                    </span>
+                  )}
+                </div>
+              );
+
+              const price = (
+                <div className={isGrid ? "" : "md:text-right"}>
+                  <div className={`text-xs ${subText}`}>Setor</div>
+                  <div
+                    className={`font-semibold tabular-nums ${isGrid ? "text-xl tracking-tight" : "text-sm"}`}
+                  >
+                    {formatRp(u.official_setor)}
+                  </div>
+                  <div className={`text-xs tabular-nums ${subText}`}>
+                    {isSeller
+                      ? `Min ${formatRp(u.minimum_price)}`
+                      : `Modal ${formatRp(u.capital_cost)}`}
+                  </div>
+                </div>
+              );
+
+              const buttons = (
+                <div className="flex justify-end gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setDetailUnit(u)}
+                    className={icon}
+                    title="Detail"
+                    aria-label="Detail"
+                  >
+                    <Eye size={15} />
+                  </button>
+                  {isSuperAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingUnit(u);
+                          setUnitModalOpen(true);
+                        }}
+                        className={icon}
+                        title="Edit"
+                        aria-label="Edit"
+                      >
+                        <Edit3 size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSoftDelete(u)}
+                        className={`${icon} hover:text-red-400`}
+                        title="Pindah ke Trash"
+                        aria-label="Pindah ke Trash"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              );
+
+              if (isGrid) {
+                return (
+                  <article
+                    key={u.id}
+                    className={`flex min-w-0 flex-col overflow-hidden rounded-2xl transition ${card} ${selected ? "ring-2 ring-[#D4AF37]" : "hover:border-[#D4AF37]/50"}`}
+                  >
+                    <div
+                      className={`relative flex h-36 items-center justify-center bg-gradient-to-b ${dark ? "from-white/[0.07] to-transparent" : "from-zinc-100 to-white"}`}
+                    >
+                      <div className="absolute left-2 top-2">{select}</div>
+                      <div className="absolute right-3 top-3">
+                        <StatusBadge status={u.status} />
+                      </div>
+                      <div className="scale-150">
+                        <PhoneColorPreview color={u.color} />
+                      </div>
+                    </div>
+                    <div className="flex flex-1 flex-col gap-3 p-4">
+                      <div>
+                        <h5 className="text-base font-semibold tracking-tight">
+                          {u.model}
+                        </h5>
+                        <div
+                          className={`mt-1 flex items-center gap-1.5 text-xs ${subText}`}
+                        >
+                          <ColorSwatch color={u.color} size={10} /> {u.color},{" "}
+                          {u.storage}
+                        </div>
+                      </div>
+                      {tags}
+                      <div>
+                        <div
+                          className={`flex justify-between text-xs ${subText}`}
+                        >
+                          <span>Battery health</span>
+                          <span className="tabular-nums">
+                            {u.battery_health}%
+                          </span>
+                        </div>
+                        <div
+                          className={`mt-1 h-1 overflow-hidden rounded-full ${dark ? "bg-white/10" : "bg-zinc-200"}`}
+                        >
+                          <div
+                            className={`h-full ${battery < 80 ? "bg-amber-400" : "bg-emerald-500"}`}
+                            style={{ width: `${battery}%` }}
+                          />
+                        </div>
+                      </div>
+                      <div className={`truncate font-mono text-xs ${subText}`}>
+                        IMEI {u.imei_1}
+                      </div>
+                      <div
+                        className={`mt-auto flex flex-wrap items-end justify-between gap-2 border-t pt-3 ${line}`}
+                      >
+                        {price}
+                        {buttons}
+                      </div>
+                    </div>
+                  </article>
+                );
+              }
+
               return (
                 <div
                   key={u.id}
-                  className={`flex min-w-0 gap-3 p-4 ${isGrid ? `rounded-xl ${card}` : hover}`}
+                  className={`flex min-w-0 items-center gap-3 p-4 ${selected ? "bg-[#D4AF37]/10" : hover}`}
                 >
-                  {isSuperAdmin && (
-                    <input
-                      type="checkbox"
-                      aria-label={`Pilih ${u.model}`}
-                      checked={bulkIds.includes(u.id)}
-                      onChange={(e) =>
-                        setBulkIds((prev) =>
-                          e.target.checked
-                            ? [...prev, u.id]
-                            : prev.filter((x) => x !== u.id),
-                        )
-                      }
-                      className="mt-1 accent-[#D4AF37]"
-                    />
-                  )}
+                  {select}
                   <div className="shrink-0">
                     <PhoneColorPreview color={u.color} />
                   </div>
-                  <div
-                    className={`min-w-0 flex-1 gap-3 ${isGrid ? "flex flex-col" : "grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)_auto] md:items-center"}`}
-                  >
+                  <div className="grid min-w-0 flex-1 gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)_auto] md:items-center">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h5 className="text-sm font-semibold">{u.model}</h5>
@@ -392,89 +557,15 @@ export default function StockPage() {
                       </div>
                     </div>
                     <div className="min-w-0">
-                      <div className="flex flex-wrap gap-1">
-                        <span className={tag}>
-                          {u.category} {u.region_code}
-                        </span>
-                        {isCoreTeam &&
-                          INTERNAL_CATEGORIES.includes(u.category) && (
-                            <span className={`${tag} text-[#D4AF37]`}>
-                              Core Team only
-                            </span>
-                          )}
-                        {!isSeller && (
-                          <span
-                            className={`rounded border px-1.5 py-0.5 text-xs ${access.cls}`}
-                          >
-                            {access.label}
-                          </span>
-                        )}
-                        {locked && !isRegularSeller && (
-                          <span className={`${tag} text-amber-500`}>
-                            {u.locked_carrier || "LOCKED"}
-                          </span>
-                        )}
-                      </div>
+                      {tags}
                       <div
                         className={`mt-1 truncate font-mono text-xs ${subText}`}
                       >
                         {u.imei_1} · BH {u.battery_health}%
                       </div>
                     </div>
-                    <div
-                      className={
-                        isGrid
-                          ? `mt-auto flex flex-wrap items-end justify-between gap-2 border-t pt-3 ${line}`
-                          : "contents"
-                      }
-                    >
-                      <div className={isGrid ? "" : "md:text-right"}>
-                        <div className="text-sm font-semibold tabular-nums">
-                          {formatRp(u.official_setor)}
-                        </div>
-                        <div className={`text-xs tabular-nums ${subText}`}>
-                          {isSeller
-                            ? `Min ${formatRp(u.minimum_price)}`
-                            : `Modal ${formatRp(u.capital_cost)}`}
-                        </div>
-                      </div>
-                      <div className="flex justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setDetailUnit(u)}
-                          className={icon}
-                          title="Detail"
-                          aria-label="Detail"
-                        >
-                          <Eye size={15} />
-                        </button>
-                        {isSuperAdmin && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingUnit(u);
-                                setUnitModalOpen(true);
-                              }}
-                              className={icon}
-                              title="Edit"
-                              aria-label="Edit"
-                            >
-                              <Edit3 size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleSoftDelete(u)}
-                              className={`${icon} hover:text-red-400`}
-                              title="Pindah ke Trash"
-                              aria-label="Pindah ke Trash"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
+                    {price}
+                    {buttons}
                   </div>
                 </div>
               );
@@ -496,13 +587,7 @@ export default function StockPage() {
               `${u.model} (${u.imei_1})`,
               `Sisa ${daysRemaining(u.warrantyEndDate)} hari`,
               "Selesai, set SOLD",
-              () =>
-                updateDb((p) => ({
-                  ...p,
-                  iphone_units: p.iphone_units.map((x) =>
-                    x.id === u.id ? { ...x, status: "SOLD" } : x,
-                  ),
-                })),
+              () => handleFinishWarranty(u),
             ),
           )}
         </div>

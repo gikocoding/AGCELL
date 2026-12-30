@@ -38,7 +38,7 @@ export class MasterService {
   private assertSuperAdmin(user: AuthUser): void {
     if (user.role !== UserRole.SUPER_ADMIN) {
       throw new ForbiddenException(
-        'Hanya Super Admin yang dapat mengakses endpoint ini.',
+        "Hanya Super Admin yang dapat mengakses endpoint ini.",
       );
     }
   }
@@ -81,7 +81,7 @@ export class MasterService {
 
   async findAllUsers() {
     const users = await this.prisma.user.findMany({
-      orderBy: { created_at: 'desc' },
+      orderBy: { created_at: "desc" },
     });
     return users.map(({ password_hash: _pw, ...safe }) => safe);
   }
@@ -89,7 +89,7 @@ export class MasterService {
   async findOneUser(id: string) {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
-      throw new NotFoundException('User tidak ditemukan.');
+      throw new NotFoundException("User tidak ditemukan.");
     }
     const { password_hash: _pw, ...safe } = user;
     return safe;
@@ -100,7 +100,7 @@ export class MasterService {
 
     if (dto.role === UserRole.SELLER && !dto.seller_group) {
       throw new UnprocessableEntityException(
-        'Seller role membutuhkan seller_group (REGULAR_SELLER atau CORE_TEAM).',
+        "Seller role membutuhkan seller_group (REGULAR_SELLER atau CORE_TEAM).",
       );
     }
 
@@ -108,7 +108,7 @@ export class MasterService {
       where: { username: dto.username.toLowerCase().trim() },
     });
     if (existing) {
-      throw new ConflictException('Username sudah terdaftar.');
+      throw new ConflictException("Username sudah terdaftar.");
     }
 
     const passwordHash = await argon2.hash(dto.password);
@@ -134,7 +134,7 @@ export class MasterService {
 
     const existing = await this.prisma.user.findUnique({ where: { id } });
     if (!existing) {
-      throw new NotFoundException('User tidak ditemukan.');
+      throw new NotFoundException("User tidak ditemukan.");
     }
 
     const updateData: Prisma.UserUpdateInput = {};
@@ -164,11 +164,11 @@ export class MasterService {
 
     const existing = await this.prisma.user.findUnique({ where: { id } });
     if (!existing) {
-      throw new NotFoundException('User tidak ditemukan.');
+      throw new NotFoundException("User tidak ditemukan.");
     }
 
     if (existing.id === actor.id) {
-      throw new ForbiddenException('Tidak dapat menghapus diri sendiri.');
+      throw new ForbiddenException("Tidak dapat menghapus diri sendiri.");
     }
 
     await this.prisma.user.delete({ where: { id } });
@@ -184,11 +184,11 @@ export class MasterService {
 
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
-      throw new NotFoundException('User tidak ditemukan.');
+      throw new NotFoundException("User tidak ditemukan.");
     }
     if (user.role !== UserRole.SELLER) {
       throw new UnprocessableEntityException(
-        'Hanya user dengan role SELLER yang memiliki seller_group.',
+        "Hanya user dengan role SELLER yang memiliki seller_group.",
       );
     }
 
@@ -202,13 +202,13 @@ export class MasterService {
   }
 
   async findAllSuppliers() {
-    return this.prisma.supplier.findMany({ orderBy: { name: 'asc' } });
+    return this.prisma.supplier.findMany({ orderBy: { name: "asc" } });
   }
 
   async findOneSupplier(id: string) {
     const supplier = await this.prisma.supplier.findUnique({ where: { id } });
     if (!supplier) {
-      throw new NotFoundException('Supplier tidak ditemukan.');
+      throw new NotFoundException("Supplier tidak ditemukan.");
     }
     return supplier;
   }
@@ -221,7 +221,7 @@ export class MasterService {
         name: dto.name,
         phone: dto.phone ?? null,
         address: dto.address ?? null,
-        status: dto.status ?? 'ACTIVE',
+        status: dto.status ?? "ACTIVE",
         note: dto.note ?? null,
       },
     });
@@ -232,7 +232,7 @@ export class MasterService {
 
     const existing = await this.prisma.supplier.findUnique({ where: { id } });
     if (!existing) {
-      throw new NotFoundException('Supplier tidak ditemukan.');
+      throw new NotFoundException("Supplier tidak ditemukan.");
     }
 
     return this.prisma.supplier.update({
@@ -252,7 +252,7 @@ export class MasterService {
 
     const existing = await this.prisma.supplier.findUnique({ where: { id } });
     if (!existing) {
-      throw new NotFoundException('Supplier tidak ditemukan.');
+      throw new NotFoundException("Supplier tidak ditemukan.");
     }
 
     await this.prisma.supplier.delete({ where: { id } });
@@ -260,13 +260,13 @@ export class MasterService {
   }
 
   async findAllCustomers() {
-    return this.prisma.customer.findMany({ orderBy: { name: 'asc' } });
+    return this.prisma.customer.findMany({ orderBy: { name: "asc" } });
   }
 
   async findOneCustomer(id: string) {
     const customer = await this.prisma.customer.findUnique({ where: { id } });
     if (!customer) {
-      throw new NotFoundException('Customer tidak ditemukan.');
+      throw new NotFoundException("Customer tidak ditemukan.");
     }
     return customer;
   }
@@ -288,7 +288,7 @@ export class MasterService {
 
     const existing = await this.prisma.customer.findUnique({ where: { id } });
     if (!existing) {
-      throw new NotFoundException('Customer tidak ditemukan.');
+      throw new NotFoundException("Customer tidak ditemukan.");
     }
 
     return this.prisma.customer.update({
@@ -306,7 +306,7 @@ export class MasterService {
 
     const existing = await this.prisma.customer.findUnique({ where: { id } });
     if (!existing) {
-      throw new NotFoundException('Customer tidak ditemukan.');
+      throw new NotFoundException("Customer tidak ditemukan.");
     }
 
     await this.prisma.customer.delete({ where: { id } });
@@ -315,14 +315,14 @@ export class MasterService {
 
   async findAllCatalogModels() {
     return this.prisma.catalogModel.findMany({
-      orderBy: [{ sort_order: 'asc' }, { series: 'asc' }],
+      orderBy: [{ sort_order: "asc" }, { series: "asc" }],
     });
   }
 
   async findOneCatalogModel(id: string) {
     const model = await this.prisma.catalogModel.findUnique({ where: { id } });
     if (!model) {
-      throw new NotFoundException('Catalog model tidak ditemukan.');
+      throw new NotFoundException("Catalog model tidak ditemukan.");
     }
     return model;
   }
@@ -361,7 +361,7 @@ export class MasterService {
       where: { id },
     });
     if (!existing) {
-      throw new NotFoundException('Catalog model tidak ditemukan.');
+      throw new NotFoundException("Catalog model tidak ditemukan.");
     }
 
     return this.prisma.catalogModel.update({
@@ -383,7 +383,7 @@ export class MasterService {
       where: { id },
     });
     if (!existing) {
-      throw new NotFoundException('Catalog model tidak ditemukan.');
+      throw new NotFoundException("Catalog model tidak ditemukan.");
     }
 
     await this.prisma.catalogModel.delete({ where: { id } });
@@ -392,12 +392,23 @@ export class MasterService {
 
   async getAppSetting(): Promise<AppSettingResponseDto> {
     const setting = await this.prisma.appSetting.findUnique({
-      where: { id: 'global' },
+      where: { id: "global" },
     });
     if (!setting) {
-      throw new NotFoundException('AppSetting tidak ditemukan.');
+      throw new NotFoundException("AppSetting tidak ditemukan.");
     }
     return this.mapAppSettingToDto(setting);
+  }
+
+  async getPermissions() {
+    const s = await this.prisma.appSetting.findUnique({
+      where: { id: "global" },
+    });
+    return {
+      regularOfficialOnly: s?.regular_official_only ?? true,
+      coreAllCategories: s?.core_all_categories ?? true,
+      sellerCanSubmitUnit: s?.seller_can_submit_unit ?? true,
+    };
   }
 
   async updateAppSetting(
@@ -446,8 +457,7 @@ export class MasterService {
       if (dto.permissions.adminCanViewQc !== undefined)
         updateData.admin_can_view_qc = dto.permissions.adminCanViewQc;
       if (dto.permissions.sellerCanSubmitUnit !== undefined)
-        updateData.seller_can_submit_unit =
-          dto.permissions.sellerCanSubmitUnit;
+        updateData.seller_can_submit_unit = dto.permissions.sellerCanSubmitUnit;
       if (dto.permissions.sellerCanRequestPrice !== undefined)
         updateData.seller_can_request_price =
           dto.permissions.sellerCanRequestPrice;
@@ -457,7 +467,7 @@ export class MasterService {
     }
 
     const updated = await this.prisma.appSetting.update({
-      where: { id: 'global' },
+      where: { id: "global" },
       data: updateData,
     });
 

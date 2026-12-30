@@ -21,6 +21,7 @@ import {
   cashAPI,
   purchasesAPI,
   installmentsAPI,
+  permissionsAPI,
 } from "./services/api.js";
 import { adaptBackendUser } from './lib/userMapper.js';
 import { buildInitialDatabase } from "./data/initialDatabase.js";
@@ -187,6 +188,7 @@ export default function App() {
       settingsRes,
       installmentsRes,
       auditRes,
+      permissionsRes,
     ] = await Promise.all([
       unitsAPI.getAll({
         limit: 100,
@@ -216,6 +218,7 @@ export default function App() {
         ? installmentsAPI.getAll().catch(() => null)
         : Promise.resolve(null),
       elevated ? auditAPI.getAll().catch(() => null) : Promise.resolve(null),
+      elevated ? Promise.resolve(null) : permissionsAPI.get().catch(() => null),
     ]);
     const units = (unitsRes.items || []).map(unitFromBackend);
     const sales = (salesRes.items || []).map(saleFromBackend);
@@ -244,6 +247,9 @@ export default function App() {
         : {}),
       ...(Array.isArray(auditRes)
         ? { audit_logs: auditRes.map(auditFromBackend) }
+        : {}),
+      ...(permissionsRes
+        ? { permissions: { ...prev.permissions, ...permissionsRes } }
         : {}),
       ...(settingsRes
         ? {
@@ -295,7 +301,12 @@ export default function App() {
 
   // Reset category filter if Regular Seller somehow had Inter/WiFi selected
   useEffect(() => {
-    if (isRegularSeller && INTERNAL_CATEGORIES.includes(stockCatFilter)) setStockCatFilter('ALL');
+    if (
+      isRegularSeller &&
+      perms.regularOfficialOnly &&
+      INTERNAL_CATEGORIES.includes(stockCatFilter)
+    )
+      setStockCatFilter("ALL");
   }, [isRegularSeller, stockCatFilter]);
 
   const filteredStock = useMemo(() => {
@@ -527,6 +538,26 @@ export default function App() {
     }
   };
 
+  const handleToggleSellerActive = async (userId) => {
+    if (!isSuperAdmin) return;
+    const targetUser = db.users.find((u) => u.id === userId);
+    if (!targetUser) return;
+    const active = !targetUser.active;
+    if (!active && !window.confirm(`Nonaktifkan akun ${targetUser.name}?`))
+      return;
+    try {
+      await masterAPI.users.update(userId, { active });
+      await loadBackendData(user.role);
+      addAudit(
+        "CHANGE_SELLER_STATUS",
+        `${active ? "Aktifkan" : "Nonaktifkan"} seller ${userId}`,
+      );
+      notify(active ? "Akun diaktifkan." : "Akun dinonaktifkan.");
+    } catch (err) {
+      notify(getApiErrorMessage(err, "Gagal mengubah status akun."), "error");
+    }
+  };
+
   const handleSaveUnit = async (payload) => {
     try {
       if (editingUnit) {
@@ -594,6 +625,20 @@ export default function App() {
       notify(getApiErrorMessage(err, 'Gagal bulk update.'), 'error');
     }
   };
+
+    const handleFinishWarranty = async (unit) => {
+      if (!isSuperAdmin) return;
+      try {
+        await unitsAPI.bulkUpdate([unit.id], { status: "SOLD" });
+        await loadBackendData(user.role);
+        notify(`${unit.model} ditandai SOLD.`);
+      } catch (err) {
+        notify(
+          getApiErrorMessage(err, "Gagal menyelesaikan garansi."),
+          "error",
+        );
+      }
+    };
 
   const handleSaveMaster = async (type, payload, item) => {
     if (!isSuperAdmin) return;
@@ -851,8 +896,8 @@ const inputCls = dark
     notify, updateDb, addAudit, isSuperAdmin, isAdmin, isSeller, isCoreTeam, isRegularSeller, perms,
     roleUnits, coreCounts, filteredStock, trashUnits, metrics, sellerStats,
     navItems, posUnits, selectedPosUnit, canExport, canViewQc,
-    bgMain, card, subText, inputCls, handleSavePermission, posSubmitting,
-    handlePosSubmit, handleVerifySale, handleToggleSellerGroup, handleSoftDelete, handleRestoreUnit,
+    bgMain, card, subText, inputCls, handleSavePermission, posSubmitting, handleFinishWarranty,
+    handlePosSubmit, handleVerifySale, handleToggleSellerGroup, handleToggleSellerActive, handleSoftDelete, handleRestoreUnit,
     handleBulkUpdate, handleSaveUnit, handleSaveMaster, handleDeleteMaster, handleSavePurchase, handleDeletePurchase,
     handleToggleInstallmentPaid, handleSaveProfitSplit, handleCreateCashTx,
   };

@@ -11,8 +11,13 @@ import {
   SaleStatus,
   UnitStatus,
   UserRole,
-} from '@prisma/client';
+  UnitVisibility,
+} from "@prisma/client";
 import type { AuthUser } from '../../common/types/auth-user';
+import {
+  getSellerAccess,
+  OFFICIAL_CATEGORIES,
+} from "src/common/units/seller-access";
 import type { PaginatedResult } from '../../common/dto/pagination-query.dto';
 import { paginated } from '../../common/dto/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
@@ -148,6 +153,22 @@ export class SalesService {
         `Unit tidak dapat dijual (status: ${unit.status}).`,
       );
     }
+
+        if (user.role === UserRole.SELLER) {
+          if (unit.visibility !== UnitVisibility.TAMPIL_KE_SELLER) {
+            throw new ForbiddenException("Akses ditolak: Unit khusus Admin.");
+          }
+          const { officialOnly } = await getSellerAccess(this.prisma, user);
+          if (
+            user.sellerGroup !== "CORE_TEAM" &&
+            officialOnly &&
+            !OFFICIAL_CATEGORIES.includes(unit.category)
+          ) {
+            throw new ForbiddenException(
+              "Akses ditolak: Seller Reguler hanya dapat menjual unit resmi.",
+            );
+          }
+        }
 
     if (
       user.role === UserRole.SELLER &&
