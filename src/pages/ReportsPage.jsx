@@ -1,4 +1,5 @@
 import { useContext, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { REPORT_TYPES } from "../constants/index.js";
 import { exportCsv } from "../lib/export.js";
 import { formatDate, formatRp } from "../lib/format.js";
@@ -39,6 +40,7 @@ const CASH = [
   ["Nominal", "amount", "rp"],
   ["Catatan", "note"],
 ];
+const NO_TOTAL = ["minimum_price", "avg_transaction"];
 
 const verified = (r) => r.status === "VERIFIED";
 
@@ -122,8 +124,16 @@ const display = (value, kind) => {
 };
 
 export default function ReportsPage() {
-  const { dark, db, reportType, setReportType, canExport, card, inputCls } =
-    useContext(AppContext);
+  const {
+    dark,
+    db,
+    reportType,
+    setReportType,
+    canExport,
+    card,
+    subText,
+    inputCls,
+  } = useContext(AppContext);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [result, setResult] = useState(null); // { id, rows }
@@ -132,8 +142,11 @@ export default function ReportsPage() {
 
   const report = REPORTS[reportType];
   const rows = result?.id === reportType ? result.rows : null;
+  const title = REPORT_TYPES.find((r) => r.id === reportType)?.label;
+  const badRange = Boolean(startDate && endDate && startDate > endDate);
 
   const generate = async () => {
+    if (loading) return;
     setLoading(true);
     setError("");
     try {
@@ -167,19 +180,47 @@ export default function ReportsPage() {
       ),
     );
 
-  const field = `px-3 py-2 rounded-xl text-xs ${inputCls}`;
+  const changeDate = (setter) => (e) => {
+    setter(e.target.value);
+    setResult(null);
+    setError("");
+  };
+
+  const line = dark ? "border-white/[0.08]" : "border-zinc-200";
+  const divide = dark ? "divide-white/[0.08]" : "divide-zinc-200";
+  const hover = dark ? "hover:bg-white/[0.04]" : "hover:bg-zinc-50";
+  const field = `h-10 w-full min-w-0 rounded-lg px-3 text-sm outline-none ${inputCls}`;
+  const label = `mb-1 block text-xs ${subText}`;
+  const button = `h-10 rounded-lg border px-4 text-sm font-semibold ${line} ${hover}`;
+  const align = (kind) =>
+    kind === "rp" ? "text-right tabular-nums" : "text-left";
+  const total = (key, kind) =>
+    kind === "rp" && !NO_TOTAL.includes(key)
+      ? rows.reduce((s, r) => s + (Number(r[key]) || 0), 0)
+      : null;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
+      <style>{`
+        @media print {
+          @page { size: landscape; margin: 10mm; }
+          body * { visibility: hidden; }
+          #report, #report * { visibility: visible; color: #000 !important; background: transparent !important; }
+          #report { position: absolute; left: 0; top: 0; width: 100%; border: 0; box-shadow: none; }
+          #report .report-scroll { overflow: visible; max-height: none; }
+        }
+      `}</style>
+
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
+        <label className="col-span-2 min-w-0 lg:col-span-1">
+          <span className={label}>Jenis laporan</span>
           <select
             value={reportType}
             onChange={(e) => {
               setReportType(e.target.value);
               setError("");
             }}
-            className={`${field} font-bold`}
+            className={field}
           >
             {REPORT_TYPES.map((r) => (
               <option key={r.id} value={r.id}>
@@ -187,49 +228,67 @@ export default function ReportsPage() {
               </option>
             ))}
           </select>
+        </label>
+        <label className="min-w-0">
+          <span className={label}>Dari tanggal</span>
           <input
             type="date"
-            aria-label="Tanggal mulai"
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
+            onChange={changeDate(setStartDate)}
             className={field}
           />
+        </label>
+        <label className="min-w-0">
+          <span className={label}>Sampai tanggal</span>
           <input
             type="date"
-            aria-label="Tanggal akhir"
             value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
+            onChange={changeDate(setEndDate)}
             className={field}
           />
-          <button
-            onClick={generate}
-            disabled={!report || loading}
-            className="px-4 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-bold disabled:opacity-50"
-          >
-            Generate Report
-          </button>
-        </div>
-        {canExport && rows?.length > 0 && (
-          <div className="flex gap-2">
-            <button
-              onClick={download}
-              className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
-            >
-              CSV
-            </button>
-            <button
-              onClick={() => window.print()}
-              className="px-3 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-bold"
-            >
-              Print / PDF
-            </button>
-          </div>
-        )}
+        </label>
+        <button
+          type="button"
+          onClick={generate}
+          disabled={!report || loading || badRange}
+          className="col-span-2 h-10 rounded-lg bg-[#D4AF37] px-5 text-sm font-semibold text-black disabled:opacity-50 lg:col-span-1 inline-flex items-center justify-center gap-2"
+        >
+          {loading && <Loader2 size={15} className="animate-spin" />}
+          Buat Laporan
+        </button>
       </div>
+      {badRange && (
+        <p role="alert" className="text-sm text-red-400">
+          Tanggal mulai melewati tanggal akhir.
+        </p>
+      )}
 
-      <div className={`p-5 rounded-2xl ${card} text-xs`}>
-        <div className="font-bold text-[#D4AF37] mb-2">
-          {REPORT_TYPES.find((r) => r.id === reportType)?.label}
+      <div id="report" className={`overflow-hidden rounded-xl ${card}`}>
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 border-b p-4 ${line}`}
+        >
+          <div>
+            <h3 className="text-sm font-semibold">{title}</h3>
+            <p className={`text-xs ${subText}`}>
+              {startDate ? formatDate(startDate) : "Awal"} sampai{" "}
+              {endDate ? formatDate(endDate) : "sekarang"}
+              {rows ? `, ${rows.length} baris` : ""}
+            </p>
+          </div>
+          {canExport && rows?.length > 0 && (
+            <div className="flex gap-2 print:hidden">
+              <button type="button" onClick={download} className={button}>
+                CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className={button}
+              >
+                Cetak / PDF
+              </button>
+            </div>
+          )}
         </div>
         {!report ? (
           <EmptyState message="Laporan ini belum tersedia." />
@@ -238,32 +297,62 @@ export default function ReportsPage() {
         ) : error ? (
           <ErrorState message={error} onRetry={generate} />
         ) : !rows ? (
-          <EmptyState message="Pilih tipe report dan tanggal untuk generate." />
+          <EmptyState message="Pilih jenis laporan dan tanggal, lalu klik Buat Laporan." />
         ) : rows.length === 0 ? (
           <EmptyState message="Tidak ada data untuk periode ini." />
         ) : (
-          <div className="overflow-x-auto ag-scroll">
-            <table className="w-full text-left">
-              <thead className={dark ? "bg-white/5" : "bg-zinc-100"}>
+          <div className="report-scroll max-h-[65vh] overflow-auto ag-scroll">
+            <table className="w-full text-sm">
+              <thead className={`border-b ${line}`}>
                 <tr>
-                  {report.columns.map(([label]) => (
-                    <th key={label} className="p-2.5">
-                      {label}
+                  {report.columns.map(([name, , kind]) => (
+                    <th
+                      key={name}
+                      scope="col"
+                      className={`whitespace-nowrap px-4 py-3 text-xs font-medium ${subText} ${align(kind)}`}
+                    >
+                      {name}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5">
+              <tbody className={`divide-y ${divide}`}>
                 {rows.map((r, i) => (
-                  <tr key={i}>
-                    {report.columns.map(([label, key, kind]) => (
-                      <td key={label} className="p-2.5">
+                  <tr key={i} className={hover}>
+                    {report.columns.map(([name, key, kind]) => (
+                      <td
+                        key={name}
+                        title={key === "note" ? r[key] || "" : undefined}
+                        className={`whitespace-nowrap px-4 py-3 ${align(kind)} ${key === "note" ? "max-w-[18rem] truncate print:whitespace-normal" : ""}`}
+                      >
                         {display(r[key], kind)}
                       </td>
                     ))}
                   </tr>
                 ))}
               </tbody>
+              {report.columns.some(
+                ([, key, kind]) => kind === "rp" && !NO_TOTAL.includes(key),
+              ) &&
+                reportType !== "cashflow" &&
+                reportType !== "reserve" && (
+                  <tfoot className={`border-t-2 ${line}`}>
+                    <tr className="font-semibold">
+                      {report.columns.map(([name, key, kind], i) => (
+                        <td
+                          key={name}
+                          className={`whitespace-nowrap px-4 py-3 ${align(kind)}`}
+                        >
+                          {i === 0
+                            ? "Total"
+                            : total(key, kind) === null
+                              ? ""
+                              : formatRp(total(key, kind))}
+                        </td>
+                      ))}
+                    </tr>
+                  </tfoot>
+                )}
             </table>
           </div>
         )}

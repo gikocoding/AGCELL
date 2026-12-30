@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Loader2 } from "lucide-react";
 import {
   DEFAULT_PROFIT_SPLIT,
   normalizeProfitSplit,
@@ -36,7 +37,7 @@ export default function ProfitSplitEditor({
   const [pct, setPct] = useState(initSplit);
   const [base, setBase] = useState(initBase);
   const [nominal, setNominal] = useState(() => toNominal(initSplit, initBase));
-  const [status, setStatus] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const effectivePct = mode === "percent" ? pct : toPct(nominal, base);
   const effectiveNominal = mode === "percent" ? toNominal(pct, base) : nominal;
@@ -74,7 +75,7 @@ export default function ProfitSplitEditor({
   };
 
   const handleSave = async () => {
-    if (!isSuperAdmin || !isValid) return;
+    if (!isSuperAdmin || !isValid || saving) return;
     const finalPct =
       mode === "percent"
         ? mapParts((k) => Number(pct[k]) || 0)
@@ -83,13 +84,13 @@ export default function ProfitSplitEditor({
               ? +(((Number(nominal[k]) || 0) / base) * 100).toFixed(4)
               : 0,
           );
-    setStatus("Menyimpan...");
+    setSaving(true);
     try {
       await onSave(finalPct);
-      setStatus("Tersimpan ✓");
     } catch (err) {
       console.error(err);
-      setStatus("Gagal menyimpan, cek console");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -213,7 +214,7 @@ export default function ProfitSplitEditor({
       <div className="flex flex-wrap justify-end gap-2">
         <button
           type="button"
-          disabled={!isSuperAdmin}
+          disabled={!isSuperAdmin || saving}
           onClick={resetDefault}
           className={`h-10 rounded-lg border px-4 text-sm font-semibold disabled:opacity-50 ${line}`}
         >
@@ -221,10 +222,11 @@ export default function ProfitSplitEditor({
         </button>
         <button
           type="button"
-          disabled={!isSuperAdmin || !isValid}
+          disabled={!isSuperAdmin || !isValid || saving}
           onClick={handleSave}
-          className="h-10 rounded-lg bg-[#D4AF37] px-5 text-sm font-semibold text-black disabled:opacity-50"
+          className="h-10 rounded-lg bg-[#D4AF37] px-5 text-sm font-semibold text-black disabled:opacity-50 inline-flex items-center gap-2"
         >
+          {saving && <Loader2 size={16} className="animate-spin" />}
           Simpan pengaturan
         </button>
       </div>

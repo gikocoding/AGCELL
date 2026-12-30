@@ -42,11 +42,13 @@ import {
   installmentFromBackend,
   auditFromBackend,
 } from "./lib/backendAdapters.js";
+import { useConfirm } from './hooks/useConfirm.js';
 import { AppContext } from './context/AppContext.jsx';
 import CustomScrollbarStyles from './components/ui/CustomScrollbarStyles.jsx';
 import LoadingSpinner from "./components/ui/LoadingSpinner.jsx";
 import ErrorState from "./components/ui/ErrorState.jsx";
 import ErrorBoundary from "./components/ui/ErrorBoundary.jsx";
+import ConfirmDialog from './components/ui/ConfirmDialog.jsx';
 import Sidebar from './components/layout/Sidebar.jsx';
 import Topbar from './components/layout/Topbar.jsx';
 import LoginPage from './pages/LoginPage.jsx';;
@@ -72,17 +74,17 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [toast, setToast] = useState(null);
-  const [dataStatus, setDataStatus] = useState("loading"); // loading | ready | error
+  const [dataStatus, setDataStatus] = useState("loading");
   const [dataError, setDataError] = useState("");
 
-  // Login
+  const { confirm, confirmState, handleConfirm, handleCancel } = useConfirm();
+
   const [loginUser, setLoginUser] = useState('');
   const [loginPass, setLoginPass] = useState('');
   const [loginErr, setLoginErr] = useState('');
 
-  // Stock filters & Core Team Quick Tab
-  const [coreViewTab, setCoreViewTab] = useState('all'); // 'all' | 'official' | 'internal'
-  const [stockSubTab, setStockSubTab] = useState('list'); // 'list' | 'trash' | 'warranty'
+  const [coreViewTab, setCoreViewTab] = useState('all');
+  const [stockSubTab, setStockSubTab] = useState('list');
   const [stockSearch, setStockSearch] = useState('');
   const [stockSeriesFilter, setStockSeriesFilter] = useState('ALL');
   const [stockModelFilter, setStockModelFilter] = useState('');
@@ -94,7 +96,6 @@ export default function App() {
   const [editingUnit, setEditingUnit] = useState(null);
   const [detailUnit, setDetailUnit] = useState(null);
 
-  // POS
   const [posModelFilter, setPosModelFilter] = useState('');
   const [posUnitId, setPosUnitId] = useState('');
   const [posPrice, setPosPrice] = useState(0);
@@ -105,25 +106,21 @@ export default function App() {
   const [posSubmitting, setPosSubmitting] = useState(false);
   const posLock = useRef(false);
 
-  // Sub-tabs
   const [masterSubTab, setMasterSubTab] = useState('sellers');
   const [sellerSubTab, setSellerSubTab] = useState('consolidated');
   const [financeSubTab, setFinanceSubTab] = useState('overview');
   const [reportType, setReportType] = useState('sales');
   const [systemSubTab, setSystemSubTab] = useState('users');
 
-  // Simulator
   const [simMargin, setSimMargin] = useState(30000000);
   const [simInstallment, setSimInstallment] = useState(5700000);
   const [simCoreEnabled, setSimCoreEnabled] = useState(false);
 
-  // Finance manual tx
   const [txForm, setTxForm] = useState({ type: 'IN', account_id: 'acc_bca', category: 'Operasional', amount: 0, note: '' });
 
-  // Master Data & Purchasing modals
-  const [masterModal, setMasterModal] = useState(null); // { type, item }
-  const [purchaseModal, setPurchaseModal] = useState(null); // { item }
-  const [purchaseDetailModal, setPurchaseDetailModal] = useState(null); // { purchase }
+  const [masterModal, setMasterModal] = useState(null);
+  const [purchaseModal, setPurchaseModal] = useState(null);
+  const [purchaseDetailModal, setPurchaseDetailModal] = useState(null);
 
   const notify = useCallback((msg, type = 'success') => {
     setToast({ msg, type, id: Date.now() });
@@ -420,7 +417,7 @@ export default function App() {
 
   const handlePosSubmit = async (e) => {
     e.preventDefault();
-    if (posLock.current) return;
+    if (posLock.current || posSubmitting) return;
 
     const rawUnit = db.iphone_units.find((u) => u.id === posUnitId);
     const check = apiService.assertCanSellUnit(user, rawUnit, perms);
@@ -437,13 +434,14 @@ export default function App() {
 
     const customer =
       db.customers.find((c) => c.id === posCustId)?.name || "Customer Umum";
-    const ok = window.confirm(
-      `Proses penjualan ini?\n\n${rawUnit.model}\nIMEI: ${rawUnit.imei_1}\nHarga: ${formatRp(price)}\nCustomer: ${customer}\nBayar: ${posPayMethod}`,
-    );
+    const ok = await confirm({
+      title: "Konfirmasi Penjualan",
+      message: `Proses penjualan ini?\n\n${rawUnit.model}\nIMEI: ${rawUnit.imei_1}\nHarga: ${formatRp(price)}\nCustomer: ${customer}\nMetode: ${posPayMethod}`,
+      confirmLabel: "Proses",
+    });
     if (!ok) return;
 
     posLock.current = true;
-    if (posSubmitting) return;
     setPosSubmitting(true);
     try {
       const sale = await salesAPI.create({
@@ -489,6 +487,12 @@ export default function App() {
 
   const handleVerifySale = async (sale) => {
     if (!isSuperAdmin || !sale) return;
+    const ok = await confirm({
+      title: "Verifikasi Penjualan",
+      message: `Verifikasi transaksi ${sale.invoice}? Penjualan akan masuk ke kas dan tidak bisa dibatalkan.`,
+      confirmLabel: "Verifikasi",
+    });
+    if (!ok) return;
     try {
       await salesAPI.verify(sale.id);
       await loadBackendData(user.role);
@@ -499,23 +503,27 @@ export default function App() {
     }
   };
 
-    const handleCancelSale = async (sale) => {
-      if (!isSuperAdmin || !sale) return;
-      const reason = window.prompt(`Alasan membatalkan ${sale.invoice}?`);
-      if (reason === null) return;
-      if (!reason.trim())
-        return notify("Alasan pembatalan wajib diisi.", "error");
-      try {
-        await salesAPI.cancel(sale.id, reason.trim());
-        await loadBackendData(user.role);
-        notify(`${sale.invoice} dibatalkan.`);
-      } catch (err) {
-        notify(
-          getApiErrorMessage(err, "Gagal membatalkan transaksi."),
-          "error",
-        );
-      }
-    };
+  const handleCancelSale = async (sale) => {
+    if (!isSuperAdmin || !sale) return;
+    const reason = await confirm({
+      title: `Batalkan ${sale.invoice}`,
+      message: "Masukkan alasan pembatalan transaksi ini.",
+      confirmLabel: "Batalkan Transaksi",
+      variant: "danger",
+      input: { label: "Alasan", placeholder: "Alasan pembatalan", required: true },
+    });
+    if (!reason) return;
+    try {
+      await salesAPI.cancel(sale.id, String(reason).trim());
+      await loadBackendData(user.role);
+      notify(`${sale.invoice} dibatalkan.`);
+    } catch (err) {
+      notify(
+        getApiErrorMessage(err, "Gagal membatalkan transaksi."),
+        "error",
+      );
+    }
+  };
 
   const handleCreateCashTx = async (e) => {
     e.preventDefault();
@@ -545,9 +553,16 @@ export default function App() {
     if (!isSuperAdmin) return;
     const targetUser = db.users.find(u => u.id === userId);
     if (!targetUser) return;
-    const newGroup = targetUser.seller_group === 'Core Team' ? 'REGULAR_SELLER' : 'CORE_TEAM';
+    const newGroup = targetUser.seller_group === 'Core Team' ? 'Regular Seller' : 'Core Team';
+    const ok = await confirm({
+      title: "Ubah Grup Seller",
+      message: `Ubah grup ${targetUser.name} dari ${targetUser.seller_group} menjadi ${newGroup}? Akses katalog akan berubah.`,
+      confirmLabel: "Ubah Grup",
+    });
+    if (!ok) return;
+    const newGroupEnum = newGroup === 'Core Team' ? 'CORE_TEAM' : 'REGULAR_SELLER';
     try {
-      await masterAPI.users.toggleSellerGroup(userId, newGroup);
+      await masterAPI.users.toggleSellerGroup(userId, newGroupEnum);
       await loadBackendData(user.role);
       addAudit('CHANGE_SELLER_GROUP', `Ubah grup seller ${userId}`);
       notify('Grup seller diubah! Akses katalog langsung diperbarui.');
@@ -561,8 +576,15 @@ export default function App() {
     const targetUser = db.users.find((u) => u.id === userId);
     if (!targetUser) return;
     const active = !targetUser.active;
-    if (!active && !window.confirm(`Nonaktifkan akun ${targetUser.name}?`))
-      return;
+    if (!active) {
+      const ok = await confirm({
+        title: "Nonaktifkan Akun",
+        message: `Nonaktifkan akun ${targetUser.name}? User tidak akan bisa login.`,
+        confirmLabel: "Nonaktifkan",
+        variant: "danger",
+      });
+      if (!ok) return;
+    }
     try {
       await masterAPI.users.update(userId, { active });
       await loadBackendData(user.role);
@@ -593,13 +615,22 @@ export default function App() {
       }
       setUnitModalOpen(false);
       setEditingUnit(null);
+      return true;
     } catch (err) {
       notify(getApiErrorMessage(err, 'Gagal menyimpan unit.'), 'error');
+      throw err;
     }
   };
 
   const handleSoftDelete = async (unit) => {
     if (!isSuperAdmin) return;
+    const ok = await confirm({
+      title: "Pindahkan ke Trash",
+      message: `Pindahkan ${unit.model} (${unit.imei_1}) ke Trash? Unit dapat dipulihkan nanti.`,
+      confirmLabel: "Pindahkan",
+      variant: "danger",
+    });
+    if (!ok) return;
     try {
       await unitsAPI.delete(unit.id);
       updateDb(prev => ({ ...prev, iphone_units: prev.iphone_units.map(u => u.id === unit.id ? { ...u, is_deleted: true } : u) }));
@@ -612,6 +643,12 @@ export default function App() {
 
   const handleRestoreUnit = async (unit) => {
     if (!isSuperAdmin) return;
+    const ok = await confirm({
+      title: "Pulihkan Unit",
+      message: `Pulihkan ${unit.model} dari Trash? Unit akan kembali ke daftar stock.`,
+      confirmLabel: "Pulihkan",
+    });
+    if (!ok) return;
     try {
       await unitsAPI.restore(unit.id);
       updateDb(prev => ({ ...prev, iphone_units: prev.iphone_units.map(u => u.id === unit.id ? { ...u, is_deleted: false } : u) }));
@@ -632,8 +669,14 @@ export default function App() {
       notify('Field bulk tidak didukung.', 'error');
       return;
     }
+    const count = bulkIds.length;
+    const ok = await confirm({
+      title: "Bulk Update",
+      message: `Ubah ${field} menjadi "${val}" untuk ${count} unit terpilih?`,
+      confirmLabel: "Ubah Semua",
+    });
+    if (!ok) return;
     try {
-      const count = bulkIds.length;
       await unitsAPI.bulkUpdate(bulkIds, data);
       await loadBackendData(user.role);
       addAudit('BULK_EDIT', `${count} unit → ${field}=${val}`);
@@ -644,22 +687,28 @@ export default function App() {
     }
   };
 
-    const handleFinishWarranty = async (unit) => {
-      if (!isSuperAdmin) return;
-      try {
-        await unitsAPI.bulkUpdate([unit.id], { status: "SOLD" });
-        await loadBackendData(user.role);
-        notify(`${unit.model} ditandai SOLD.`);
-      } catch (err) {
-        notify(
-          getApiErrorMessage(err, "Gagal menyelesaikan garansi."),
-          "error",
-        );
-      }
-    };
+  const handleFinishWarranty = async (unit) => {
+    if (!isSuperAdmin) return;
+    const ok = await confirm({
+      title: "Selesaikan Garansi",
+      message: `Tandai ${unit.model} sebagai SOLD? Unit akan keluar dari daftar garansi.`,
+      confirmLabel: "Tandai SOLD",
+    });
+    if (!ok) return;
+    try {
+      await unitsAPI.bulkUpdate([unit.id], { status: "SOLD" });
+      await loadBackendData(user.role);
+      notify(`${unit.model} ditandai SOLD.`);
+    } catch (err) {
+      notify(
+        getApiErrorMessage(err, "Gagal menyelesaikan garansi."),
+        "error",
+      );
+    }
+  };
 
   const handleSaveMaster = async (type, payload, item) => {
-    if (!isSuperAdmin) return;
+    if (!isSuperAdmin) return false;
     try {
       if (type === 'seller') {
         const data = userToBackendPayload({
@@ -678,14 +727,14 @@ export default function App() {
         } else {
           if (!data.password || data.password.length < 8) {
             notify('Password minimal 8 karakter.', 'error');
-            return;
+            return false;
           }
           await masterAPI.users.create(data);
           addAudit('CREATE_SELLER', `${data.name} (@${data.username})`);
           notify('Seller baru ditambahkan.');
         }
         await loadBackendData(user.role);
-        return;
+        return true;
       }
       if (type === 'supplier') {
         const data = {
@@ -705,7 +754,7 @@ export default function App() {
           notify('Supplier baru ditambahkan.');
         }
         await loadBackendData(user.role);
-        return;
+        return true;
       }
       if (type === 'customer') {
         const data = {
@@ -723,16 +772,24 @@ export default function App() {
           notify('Customer baru ditambahkan.');
         }
         await loadBackendData(user.role);
+        return true;
       }
     } catch (err) {
       notify(getApiErrorMessage(err, `Gagal menyimpan ${type}.`), 'error');
+      return false;
     }
   };
 
   const handleDeleteMaster = async (type, item) => {
     if (!isSuperAdmin || !item) return;
     const label = item.name;
-    if (!window.confirm(`Hapus ${type} "${label}"?`)) return;
+    const ok = await confirm({
+      title: `Hapus ${type}`,
+      message: `Hapus ${type} "${label}"? Data akan dihapus permanen.`,
+      confirmLabel: "Hapus",
+      variant: "danger",
+    });
+    if (!ok) return;
     try {
       if (type === 'seller') {
         await masterAPI.users.delete(item.id);
@@ -754,7 +811,7 @@ export default function App() {
   };
 
   const handleSavePurchase = async (payload, item) => {
-    if (isSeller) return;
+    if (isSeller) return false;
     try {
       const data = {
         supplier_id: payload.supplier_id,
@@ -771,14 +828,22 @@ export default function App() {
         notify('Purchase order ditambahkan.');
       }
       await loadBackendData(user.role);
+      return true;
     } catch (err) {
       notify(getApiErrorMessage(err, 'Gagal menyimpan purchase order.'), 'error');
+      return false;
     }
   };
 
   const handleDeletePurchase = async (purchase) => {
     if (isSeller || !purchase) return;
-    if (!window.confirm(`Hapus PO "${purchase.code}"?`)) return;
+    const ok = await confirm({
+      title: "Hapus Purchase Order",
+      message: `Hapus PO "${purchase.code}"? Data akan dihapus permanen.`,
+      confirmLabel: "Hapus",
+      variant: "danger",
+    });
+    if (!ok) return;
     try {
       await purchasesAPI.delete(purchase.id);
       addAudit('DELETE_PURCHASE', `${purchase.code}`);
@@ -792,6 +857,12 @@ export default function App() {
  const handleToggleInstallmentPaid = async (inst) => {
    if (!isSuperAdmin || !inst) return;
    const markPaid = inst.status !== "Sudah dibayar";
+   const ok = await confirm({
+     title: markPaid ? "Tandai Sudah Dibayar" : "Tandai Belum Dibayar",
+     message: `${markPaid ? "Tandai cicilan" : "Kembalikan status cicilan"} ke-${inst.month} (${formatRp(inst.amount)})?`,
+     confirmLabel: markPaid ? "Sudah Dibayar" : "Belum Dibayar",
+   });
+   if (!ok) return;
    try {
      const updated = installmentFromBackend(
        await installmentsAPI.setPaid(inst.month, markPaid),
@@ -994,12 +1065,12 @@ const inputCls = dark
             existingUsers={db.users}
             onClose={() => setMasterModal(null)}
             onSave={async (payload) => {
-              await handleSaveMaster(
+              const success = await handleSaveMaster(
                 masterModal.type,
                 payload,
                 masterModal.item,
               );
-              setMasterModal(null);
+              if (success) setMasterModal(null);
             }}
           />
         )}
@@ -1012,9 +1083,9 @@ const inputCls = dark
             suppliers={db.suppliers}
             existingPurchases={db.purchases}
             onClose={() => setPurchaseModal(null)}
-            onSave={(payload) => {
-              handleSavePurchase(payload, purchaseModal.item);
-              setPurchaseModal(null);
+            onSave={async (payload) => {
+              const success = await handleSavePurchase(payload, purchaseModal.item);
+              if (success) setPurchaseModal(null);
             }}
           />
         )}
@@ -1032,6 +1103,19 @@ const inputCls = dark
             {toast.msg}
           </div>
         )}
+        <ConfirmDialog
+          open={confirmState.open}
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmLabel={confirmState.confirmLabel}
+          cancelLabel={confirmState.cancelLabel}
+          variant={confirmState.variant}
+          input={confirmState.input}
+          initialValue={confirmState.initialValue}
+          onConfirm={handleConfirm}
+          onCancel={handleCancel}
+          dark={dark}
+        />
       </div>
     </AppContext.Provider>
   );

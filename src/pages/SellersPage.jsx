@@ -10,6 +10,7 @@ import {
   Legend,
 } from "recharts";
 import { formatRp, formatRpCompact } from "../lib/format.js";
+import SellerTable from "../components/ui/SellerTable.jsx";
 import { AppContext } from "../context/AppContext.jsx";
 
 export default function SellersPage() {
@@ -220,68 +221,7 @@ export default function SellersPage() {
         </section>
       </div>
 
-      <div className={`rounded-2xl overflow-hidden ${card}`}>
-        <div className="overflow-x-auto ag-scroll">
-          <table className="w-full text-xs text-left">
-            <thead
-              className={dark ? "bg-white/5 text-zinc-400" : "bg-zinc-100"}
-            >
-              <tr>
-                <th className="p-3">Seller</th>
-                <th className="p-3">Grup</th>
-                <th className="p-3">Unit Terjual</th>
-                <th className="p-3">Margin Toko</th>
-                <th className="p-3">Cuan Seller</th>
-                <th className="p-3">Total Kontribusi</th>
-                <th className="p-3">Target Margin</th>
-                <th className="p-3">Capaian</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {list.map((s) => (
-                <tr key={s.id}>
-                  <td className="p-3 font-bold">{s.name}</td>
-                  <td className="p-3">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${s.seller_group === "Core Team" ? "bg-[#CFA856]/20 text-[#F5D061]" : "bg-emerald-500/20 text-emerald-400"}`}
-                    >
-                      {s.seller_group}
-                    </span>
-                  </td>
-                  <td className="p-3">{s.unitCount}</td>
-                  <td className="p-3 font-semibold text-[#D4AF37]">
-                    {formatRp(s.margin)}
-                  </td>
-                  <td className="p-3 font-semibold text-emerald-400">
-                    {formatRp(s.spread)}
-                  </td>
-                  <td className="p-3 font-semibold text-sky-400">
-                    {formatRp(s.margin + s.spread)}
-                  </td>
-                  <td className="p-3">{formatRp(s.target_margin)}</td>
-                  <td className="p-3">
-                    <div className="flex items-center gap-2">
-                      <div
-                        className={`w-16 h-1.5 rounded-full overflow-hidden ${dark ? "bg-white/10" : "bg-zinc-200"}`}
-                      >
-                        <div
-                          className="h-full bg-gradient-to-r from-[#CFA856] to-[#F5D061]"
-                          style={{
-                            width: `${Math.min(100, Math.max(0, s.pct))}%`,
-                          }}
-                        />
-                      </div>
-                      <span className="font-bold">
-                        {s.target_margin > 0 ? `${s.pct}%` : "-"}
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <SellerTable list={list} dark={dark} card={card} subText={subText} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import {
   ALL_OP_IDS,
   BEA_CUKAI_REG_OPTIONS,
@@ -18,6 +18,8 @@ import {
 import ImeiInputWithCorrection from "../ui/ImeiInputWithCorrection.jsx";
 import OperatorMultiSelect from "../ui/OperatorMultiSelect.jsx";
 import RupiahInput from "../ui/RupiahInput.jsx";
+import ConfirmDialog from "../ui/ConfirmDialog.jsx";
+import { useConfirm } from "../../hooks/useConfirm.js";
 
 export default function UnitFormModal({
   dark,
@@ -69,6 +71,7 @@ export default function UnitFormModal({
   );
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const { confirm, confirmState, handleConfirm, handleCancel } = useConfirm();
 
   const snapshot = JSON.stringify([
     category,
@@ -115,13 +118,17 @@ export default function UnitFormModal({
   const mark = (key) =>
     submitted && errors[key] ? "rounded-xl ring-2 ring-red-500" : "";
 
-  const handleClose = () => {
+  const handleClose = async () => {
     if (saving) return;
-    if (
-      snapshot !== initialSnapshot &&
-      !window.confirm("Ada perubahan yang belum disimpan. Tutup form?")
-    )
-      return;
+    if (snapshot !== initialSnapshot) {
+      const ok = await confirm({
+        title: "Tutup Form",
+        message: "Ada perubahan yang belum disimpan. Tutup form?",
+        confirmLabel: "Tutup",
+        variant: "danger",
+      });
+      if (!ok) return;
+    }
     onClose();
   };
 
@@ -158,8 +165,8 @@ export default function UnitFormModal({
         minimum_price: minP,
         battery_health: Number(bh),
         condition: condition.trim(),
-        condition: editingUnit?.condition || "Like New (99%)",
       });
+    } catch (err) {
     } finally {
       setSaving(false);
     }
@@ -425,13 +432,25 @@ export default function UnitFormModal({
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-bold disabled:opacity-50"
+              className="px-5 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-bold disabled:opacity-50 inline-flex items-center gap-2"
             >
-              {saving ? "Menyimpan..." : "Simpan"}
+              {saving && <Loader2 size={14} className="animate-spin" />}
+              Simpan
             </button>
           </div>
         </div>
       </form>
+      <ConfirmDialog
+        open={confirmState.open}
+        title={confirmState.title}
+        message={confirmState.message}
+        confirmLabel={confirmState.confirmLabel}
+        cancelLabel={confirmState.cancelLabel}
+        variant={confirmState.variant}
+        onConfirm={handleConfirm}
+        onCancel={handleCancel}
+        dark={dark}
+      />
     </div>
   );
 }

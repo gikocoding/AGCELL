@@ -5,6 +5,7 @@ import {
   Eye,
   LayoutGrid,
   List,
+  Loader2,
   Plus,
   Search,
   Trash2,
@@ -79,6 +80,16 @@ export default function StockPage() {
       localStorage.setItem("ag_stock_view", next);
     } catch {}
   };
+  const [actionLoading, setActionLoading] = useState({});
+  const runAction = async (key, fn) => {
+    if (actionLoading[key]) return;
+    setActionLoading((prev) => ({ ...prev, [key]: true }));
+    try {
+      await fn();
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [key]: false }));
+    }
+  };
   const isGrid = view === "grid";
 
   const line = dark ? "border-white/[0.08]" : "border-zinc-200";
@@ -129,7 +140,7 @@ export default function StockPage() {
     </div>
   );
 
-  const simpleRow = (u, title, note, buttonLabel, onClick) => (
+  const simpleRow = (u, title, note, buttonLabel, onClick, loadingKey) => (
     <div
       key={u.id}
       className="flex items-center justify-between gap-3 p-4 text-sm"
@@ -139,7 +150,15 @@ export default function StockPage() {
         <div className={`text-xs ${subText}`}>{note}</div>
       </div>
       {isSuperAdmin && (
-        <button type="button" onClick={onClick} className={action}>
+        <button
+          type="button"
+          onClick={onClick}
+          disabled={loadingKey && actionLoading[loadingKey]}
+          className={`${action} inline-flex items-center gap-1.5 disabled:opacity-50`}
+        >
+          {loadingKey && actionLoading[loadingKey] && (
+            <Loader2 size={13} className="animate-spin" />
+          )}
           {buttonLabel}
         </button>
       )}
@@ -312,16 +331,32 @@ export default function StockPage() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleBulkUpdate("status", "AVAILABLE")}
-                  className={action}
+                  onClick={() =>
+                    runAction("bulk-status", () =>
+                      handleBulkUpdate("status", "AVAILABLE"),
+                    )
+                  }
+                  disabled={actionLoading["bulk-status"]}
+                  className={`${action} inline-flex items-center gap-1.5 disabled:opacity-50`}
                 >
+                  {actionLoading["bulk-status"] && (
+                    <Loader2 size={13} className="animate-spin" />
+                  )}
                   Set AVAILABLE
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleBulkUpdate("visibility", "Khusus Admin")}
-                  className={action}
+                  onClick={() =>
+                    runAction("bulk-vis", () =>
+                      handleBulkUpdate("visibility", "Khusus Admin"),
+                    )
+                  }
+                  disabled={actionLoading["bulk-vis"]}
+                  className={`${action} inline-flex items-center gap-1.5 disabled:opacity-50`}
                 >
+                  {actionLoading["bulk-vis"] && (
+                    <Loader2 size={13} className="animate-spin" />
+                  )}
                   Khusus Admin
                 </button>
               </>
@@ -460,12 +495,21 @@ export default function StockPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleSoftDelete(u)}
-                        className={`${icon} hover:text-red-400`}
+                        onClick={() =>
+                          runAction(`delete-${u.id}`, () =>
+                            handleSoftDelete(u),
+                          )
+                        }
+                        disabled={actionLoading[`delete-${u.id}`]}
+                        className={`${icon} hover:text-red-400 disabled:opacity-50`}
                         title="Pindah ke Trash"
                         aria-label="Pindah ke Trash"
                       >
-                        <Trash2 size={15} />
+                        {actionLoading[`delete-${u.id}`] ? (
+                          <Loader2 size={15} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={15} />
+                        )}
                       </button>
                     </>
                   )}
@@ -587,7 +631,8 @@ export default function StockPage() {
               `${u.model} (${u.imei_1})`,
               `Sisa ${daysRemaining(u.warrantyEndDate)} hari`,
               "Selesai, set SOLD",
-              () => handleFinishWarranty(u),
+              () => runAction(`warranty-${u.id}`, () => handleFinishWarranty(u)),
+              `warranty-${u.id}`,
             ),
           )}
         </div>
@@ -601,8 +646,13 @@ export default function StockPage() {
             </p>
           )}
           {trashUnits.map((u) =>
-            simpleRow(u, `${u.model}, ${u.category}`, u.imei_1, "Restore", () =>
-              handleRestoreUnit(u),
+            simpleRow(
+              u,
+              `${u.model}, ${u.category}`,
+              u.imei_1,
+              "Restore",
+              () => runAction(`restore-${u.id}`, () => handleRestoreUnit(u)),
+              `restore-${u.id}`,
             ),
           )}
         </div>

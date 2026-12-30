@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import RupiahInput from "../ui/RupiahInput.jsx";
 
 const localToday = () => {
@@ -102,6 +102,7 @@ export default function PurchaseFormModal({
         payable: Number(payable) || 0,
         note: note.trim(),
       });
+    } catch (err) {
     } finally {
       setSaving(false);
     }
@@ -282,9 +283,10 @@ export default function PurchaseFormModal({
           <button
             type="submit"
             disabled={saving}
-            className="px-5 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-bold disabled:opacity-50"
+            className="px-5 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-bold disabled:opacity-50 inline-flex items-center gap-2"
           >
-            {saving ? "Menyimpan..." : "Simpan"}
+            {saving && <Loader2 size={14} className="animate-spin" />}
+            Simpan
           </button>
         </div>
       </form>

@@ -1,8 +1,14 @@
-import { useContext } from 'react';
-import { Edit3, Plus, Trash2 } from 'lucide-react';
-import { formatRp } from '../lib/format.js';
-import StatusBadge from '../components/ui/StatusBadge.jsx';
-import { AppContext } from '../context/AppContext.jsx';
+import { useContext, useState } from "react";
+import { Edit3, Loader2, Plus, Search, Trash2 } from "lucide-react";
+import { formatRp } from "../lib/format.js";
+import StatusBadge from "../components/ui/StatusBadge.jsx";
+import { AppContext } from "../context/AppContext.jsx";
+
+const TABS = [
+  ["sellers", "Sellers", "seller", "Seller"],
+  ["suppliers", "Suppliers", "supplier", "Supplier"],
+  ["customers", "Customers", "customer", "Customer"],
+];
 
 export default function MasterDataPage() {
   const {
@@ -13,240 +19,265 @@ export default function MasterDataPage() {
     setMasterModal,
     isSuperAdmin,
     card,
+    subText,
+    inputCls,
     handleToggleSellerGroup,
     handleDeleteMaster,
     handleToggleSellerActive,
   } = useContext(AppContext);
+  const [query, setQuery] = useState("");
+  const [actionLoading, setActionLoading] = useState({});
+
+  const runAction = async (key, fn) => {
+    if (actionLoading[key]) return;
+    setActionLoading((prev) => ({ ...prev, [key]: true }));
+    try {
+      await fn();
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [key]: false }));
+    }
+  };
+
+  const line = dark ? "border-white/[0.08]" : "border-zinc-200";
+  const divide = dark ? "divide-white/[0.08]" : "divide-zinc-200";
+  const hover = dark ? "hover:bg-white/[0.04]" : "hover:bg-zinc-50";
+  const th = `whitespace-nowrap px-4 py-3 text-left text-xs font-medium ${subText}`;
+  const td = "whitespace-nowrap px-4 py-3";
+  const small = `h-8 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold ${line} ${hover}`;
+  const icon = `flex h-9 w-9 items-center justify-center rounded-lg ${hover}`;
+
+  const [, , type, singular] =
+    TABS.find(([id]) => id === masterSubTab) || TABS[0];
+  const lists = {
+    sellers: db.users.filter((u) => u.role === "seller"),
+    suppliers: db.suppliers,
+    customers: db.customers,
+  };
+  const q = query.trim().toLowerCase();
+  const rows = (lists[masterSubTab] || []).filter(
+    (x) =>
+      !q ||
+      `${x.name} ${x.username || ""} ${x.phone || ""}`
+        .toLowerCase()
+        .includes(q),
+  );
+
+  const heads =
+    {
+      sellers: ["Nama", "Grup", "Target Margin", "Status"],
+      suppliers: ["Supplier", "Alamat", "Status", "Catatan"],
+      customers: ["Nama", "Alamat"],
+    }[masterSubTab] || [];
+
+  const person = (name, sub) => (
+    <div className="flex items-center gap-3">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#D4AF37]/15 text-sm font-semibold text-[#D4AF37]">
+        {(name || "?").charAt(0).toUpperCase()}
+      </span>
+      <div>
+        <div className="whitespace-nowrap font-semibold">{name}</div>
+        <div className={`whitespace-nowrap text-xs ${subText}`}>
+          {sub || "-"}
+        </div>
+      </div>
+    </div>
+  );
+  const long = (text) => (
+    <div className="max-w-[16rem] truncate" title={text || ""}>
+      {text || "-"}
+    </div>
+  );
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-2">
-          {[
-            ["sellers", "Sellers"],
-            ["suppliers", "Suppliers"],
-            ["customers", "Customers"],
-          ].map(([t, lbl]) => (
-            <button
-              key={t}
-              onClick={() => setMasterSubTab(t)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold ${masterSubTab === t ? "bg-[#D4AF37] text-black" : card}`}
-            >
-              {lbl}
-            </button>
-          ))}
+      <div className={`flex gap-5 overflow-x-auto border-b ${line}`}>
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => {
+              setMasterSubTab(id);
+              setQuery("");
+            }}
+            aria-pressed={masterSubTab === id}
+            className={`h-10 shrink-0 border-b-2 text-sm ${masterSubTab === id ? "border-[#D4AF37] font-semibold" : `border-transparent ${subText}`}`}
+          >
+            {label}{" "}
+            <span className={`ml-1 text-xs tabular-nums ${subText}`}>
+              {lists[id].length}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-72">
+          <Search
+            size={15}
+            className={`absolute left-3 top-1/2 -translate-y-1/2 ${subText}`}
+          />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Cari"
+            placeholder={`Cari ${singular.toLowerCase()}`}
+            className={`h-10 w-full rounded-lg pl-9 pr-3 text-sm outline-none ${inputCls}`}
+          />
         </div>
+        <div className="flex-1" />
         {isSuperAdmin && (
           <button
-            onClick={() =>
-              setMasterModal({
-                type:
-                  masterSubTab === "sellers"
-                    ? "seller"
-                    : masterSubTab === "suppliers"
-                      ? "supplier"
-                      : "customer",
-                item: null,
-              })
-            }
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#CFA856] to-[#F5D061] text-black text-xs font-bold flex items-center gap-1.5"
+            type="button"
+            onClick={() => setMasterModal({ type, item: null })}
+            className="flex h-10 items-center gap-1.5 rounded-lg bg-[#D4AF37] px-4 text-sm font-semibold text-black"
           >
-            <Plus size={14} /> Tambah{" "}
-            {masterSubTab === "sellers"
-              ? "Seller"
-              : masterSubTab === "suppliers"
-                ? "Supplier"
-                : "Customer"}
+            <Plus size={15} /> Tambah {singular}
           </button>
         )}
       </div>
-      {masterSubTab === "sellers" && (
-        <div className={`rounded-2xl overflow-hidden ${card}`}>
-          <div className="overflow-x-auto ag-scroll">
-            <table className="w-full text-xs text-left">
-              <thead
-                className={dark ? "bg-white/5 text-zinc-400" : "bg-zinc-100"}
-              >
-                <tr>
-                  <th className="p-3">Nama</th>
-                  <th className="p-3">Username</th>
-                  <th className="p-3">Grup & Akses Katalog</th>
-                  <th className="p-3">Target Margin</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Ubah Grup</th>
-                  {isSuperAdmin && <th className="p-3">Aksi</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {db.users
-                  .filter((u) => u.role === "seller")
-                  .map((u) => (
-                    <tr key={u.id}>
-                      <td className="p-3 font-bold">{u.name}</td>
-                      <td className="p-3 font-mono text-[#D4AF37]">
-                        {u.username}
-                      </td>
-                      <td className="p-3">
+
+      <div className={`overflow-x-auto ag-scroll rounded-xl ${card}`}>
+        <table className="w-full text-sm">
+          <thead className={`border-b ${line}`}>
+            <tr>
+              {heads.map((h) => (
+                <th key={h} scope="col" className={th}>
+                  {h}
+                </th>
+              ))}
+              {isSuperAdmin && (
+                <th scope="col" className={`${th} text-right`}>
+                  Aksi
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody className={`divide-y ${divide}`}>
+            {rows.map((x) => (
+              <tr key={x.id} className={hover}>
+                {masterSubTab === "sellers" && (
+                  <>
+                    <td className={td}>{person(x.name, `@${x.username}`)}</td>
+                    <td className={td}>
+                      <div className="flex items-center gap-2">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${u.seller_group === "Core Team" ? "bg-[#CFA856]/20 text-[#F5D061]" : "bg-emerald-500/20 text-emerald-400"}`}
+                          className={
+                            x.seller_group === "Core Team"
+                              ? "font-semibold text-[#D4AF37]"
+                              : ""
+                          }
                         >
-                          {u.seller_group}
+                          {x.seller_group}
                         </span>
-                      </td>
-                      <td className="p-3">{formatRp(u.target_margin)}</td>
-                      <td className="p-3">
-                        <div className="flex items-center gap-2">
-                          <StatusBadge
-                            status={u.active ? "ACTIVE" : "INACTIVE"}
-                          />
-                          {isSuperAdmin && (
-                            <button
-                              onClick={() => handleToggleSellerActive(u.id)}
-                              className={`px-2.5 py-1 rounded-lg text-white text-[10px] font-bold ${u.active ? "bg-red-600" : "bg-emerald-600"}`}
-                            >
-                              {u.active ? "Nonaktifkan" : "Aktifkan"}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                      <td className="p-3">
                         {isSuperAdmin && (
                           <button
-                            onClick={() => handleToggleSellerGroup(u.id)}
-                            className="px-2.5 py-1 rounded-lg bg-sky-600 text-white text-[10px] font-bold"
+                            type="button"
+                            onClick={() =>
+                              runAction(`group-${x.id}`, () =>
+                                handleToggleSellerGroup(x.id),
+                              )
+                            }
+                            disabled={actionLoading[`group-${x.id}`]}
+                            className={`${small} inline-flex items-center gap-1 disabled:opacity-50`}
                           >
-                            Switch Grup
+                            {actionLoading[`group-${x.id}`] && (
+                              <Loader2 size={12} className="animate-spin" />
+                            )}
+                            Ganti
                           </button>
                         )}
-                      </td>
-                      {isSuperAdmin && (
-                        <td className="p-3">
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={() =>
-                                setMasterModal({ type: "seller", item: u })
-                              }
-                              className="p-2 rounded-lg hover:bg-white/10 text-sky-400"
-                              title="Edit Seller"
-                            >
-                              <Edit3 size={14} />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteMaster("seller", u)}
-                              className="p-2 rounded-lg hover:bg-white/10 text-red-400"
-                              title="Hapus Seller"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-      {masterSubTab === "suppliers" && (
-        <div className={`rounded-2xl overflow-hidden ${card}`}>
-          <div className="overflow-x-auto ag-scroll">
-            <table className="w-full text-xs text-left">
-              <thead className={dark ? "bg-white/5" : "bg-zinc-100"}>
-                <tr>
-                  <th className="p-3">Supplier</th>
-                  <th className="p-3">Telepon</th>
-                  <th className="p-3">Alamat</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Catatan</th>
-                  {isSuperAdmin && <th className="p-3">Aksi</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {db.suppliers.map((s) => (
-                  <tr key={s.id}>
-                    <td className="p-3 font-bold">{s.name}</td>
-                    <td className="p-3 font-mono">{s.phone}</td>
-                    <td className="p-3">{s.address}</td>
-                    <td className="p-3">
-                      <StatusBadge status={s.status || "ACTIVE"} />
+                      </div>
                     </td>
-                    <td className="p-3 opacity-75">{s.note}</td>
-                    {isSuperAdmin && (
-                      <td className="p-3">
-                        <div className="flex items-center gap-1.5">
+                    <td className={`${td} tabular-nums`}>
+                      {formatRp(x.target_margin)}
+                    </td>
+                    <td className={td}>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge
+                          status={x.active ? "ACTIVE" : "INACTIVE"}
+                        />
+                        {isSuperAdmin && (
                           <button
+                            type="button"
                             onClick={() =>
-                              setMasterModal({ type: "supplier", item: s })
+                              runAction(`active-${x.id}`, () =>
+                                handleToggleSellerActive(x.id),
+                              )
                             }
-                            className="p-2 rounded-lg hover:bg-white/10 text-sky-400"
-                            title="Edit Supplier"
+                            disabled={actionLoading[`active-${x.id}`]}
+                            className={`${small} ${x.active ? "text-red-400" : "text-emerald-500"} inline-flex items-center gap-1 disabled:opacity-50`}
                           >
-                            <Edit3 size={14} />
+                            {actionLoading[`active-${x.id}`] && (
+                              <Loader2 size={12} className="animate-spin" />
+                            )}
+                            {x.active ? "Nonaktifkan" : "Aktifkan"}
                           </button>
-                          <button
-                            onClick={() => handleDeleteMaster("supplier", s)}
-                            className="p-2 rounded-lg hover:bg-white/10 text-red-400"
-                            title="Hapus Supplier"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-      {masterSubTab === "customers" && (
-        <div className={`rounded-2xl overflow-hidden ${card}`}>
-          <div className="overflow-x-auto ag-scroll">
-            <table className="w-full text-xs text-left">
-              <thead className={dark ? "bg-white/5" : "bg-zinc-100"}>
-                <tr>
-                  <th className="p-3">Nama</th>
-                  <th className="p-3">Telepon</th>
-                  <th className="p-3">Alamat</th>
-                  {isSuperAdmin && <th className="p-3">Aksi</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {db.customers.map((c) => (
-                  <tr key={c.id}>
-                    <td className="p-3 font-bold">{c.name}</td>
-                    <td className="p-3 font-mono">{c.phone}</td>
-                    <td className="p-3">{c.address}</td>
-                    {isSuperAdmin && (
-                      <td className="p-3">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() =>
-                              setMasterModal({ type: "customer", item: c })
-                            }
-                            className="p-2 rounded-lg hover:bg-white/10 text-sky-400"
-                            title="Edit Customer"
-                          >
-                            <Edit3 size={14} />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteMaster("customer", c)}
-                            className="p-2 rounded-lg hover:bg-white/10 text-red-400"
-                            title="Hapus Customer"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+                        )}
+                      </div>
+                    </td>
+                  </>
+                )}
+                {masterSubTab === "suppliers" && (
+                  <>
+                    <td className={td}>{person(x.name, x.phone)}</td>
+                    <td className="px-4 py-3">{long(x.address)}</td>
+                    <td className={td}>
+                      <StatusBadge status={x.status || "ACTIVE"} />
+                    </td>
+                    <td className={`px-4 py-3 ${subText}`}>{long(x.note)}</td>
+                  </>
+                )}
+                {masterSubTab === "customers" && (
+                  <>
+                    <td className={td}>{person(x.name, x.phone)}</td>
+                    <td className="px-4 py-3">{long(x.address)}</td>
+                  </>
+                )}
+                {isSuperAdmin && (
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setMasterModal({ type, item: x })}
+                        className={icon}
+                        title={`Edit ${singular}`}
+                        aria-label={`Edit ${x.name}`}
+                      >
+                        <Edit3 size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runAction(`delete-${x.id}`, () =>
+                            handleDeleteMaster(type, x),
+                          )
+                        }
+                        disabled={actionLoading[`delete-${x.id}`]}
+                        className={`${icon} hover:text-red-400 disabled:opacity-50`}
+                        title={`Hapus ${singular}`}
+                        aria-label={`Hapus ${x.name}`}
+                      >
+                        {actionLoading[`delete-${x.id}`] ? (
+                          <Loader2 size={15} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={15} />
+                        )}
+                      </button>
+                    </div>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows.length === 0 && (
+          <p className={`p-8 text-center text-sm ${subText}`}>
+            {q
+              ? "Nggak ada yang cocok."
+              : `Belum ada ${singular.toLowerCase()}.`}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { Check, MessageCircle, Printer } from "lucide-react";
+import { Check, MessageCircle, Printer, Loader2 } from "lucide-react";
 import { formatRp } from "../lib/format.js";
 import RupiahInput from "../components/ui/RupiahInput.jsx";
 import SearchableModelDropdown from "../components/ui/SearchableModelDropdown.jsx";
@@ -204,8 +204,9 @@ export default function PosPage() {
           <button
             type="submit"
             disabled={!selectedPosUnit || isAdmin || posSubmitting}
-            className="h-11 w-full rounded-lg bg-[#D4AF37] text-sm font-semibold text-black disabled:opacity-50"
+            className="h-11 w-full rounded-lg bg-[#D4AF37] text-sm font-semibold text-black disabled:opacity-50 inline-flex items-center justify-center gap-2"
           >
+            {posSubmitting && <Loader2 size={16} className="animate-spin" />}
             {posSubmitting
               ? "Memproses..."
               : isSeller

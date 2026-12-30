@@ -1,15 +1,18 @@
 import { useContext, useEffect, useState } from "react";
-import { X, Plus, Trash2, Package, CreditCard } from "lucide-react";
+import { X, Plus, Trash2, Package, CreditCard, Loader2 } from "lucide-react";
 import { formatDate, formatRp } from "../../lib/format.js";
 import StatusBadge from "../ui/StatusBadge.jsx";
 import RupiahInput from "../ui/RupiahInput.jsx";
 import { AppContext } from "../../context/AppContext.jsx";
 import { purchasesAPI } from "../../services/api.js";
 import { getApiErrorMessage } from "../../lib/backendAdapters.js";
+import { useConfirm } from "../../hooks/useConfirm.js";
+import ConfirmDialog from "../ui/ConfirmDialog.jsx";
 
 export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
   const { dark, card, subText, inputCls, db, isSuperAdmin, notify } =
     useContext(AppContext);
+  const { confirm, confirmState, handleConfirm, handleCancel } = useConfirm();
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [addUnitId, setAddUnitId] = useState("");
@@ -17,6 +20,7 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
   const [payMethod, setPayMethod] = useState("BANK");
   const [payNote, setPayNote] = useState("");
   const [showPayForm, setShowPayForm] = useState(false);
+  const [actionLoading, setActionLoading] = useState({});
 
   useEffect(() => {
     loadDetail();
@@ -35,7 +39,8 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
   };
 
   const handleAddUnit = async () => {
-    if (!addUnitId.trim()) return;
+    if (!addUnitId.trim() || actionLoading.addUnit) return;
+    setActionLoading((prev) => ({ ...prev, addUnit: true }));
     try {
       await purchasesAPI.addUnit(purchase.id, addUnitId.trim());
       notify("Unit ditambahkan ke PO.");
@@ -44,11 +49,22 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
       onRefresh();
     } catch (err) {
       notify(getApiErrorMessage(err, "Gagal menambahkan unit."), "error");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, addUnit: false }));
     }
   };
 
   const handleRemoveUnit = async (unitId) => {
-    if (!window.confirm("Lepas unit dari PO ini?")) return;
+    if (actionLoading[`remove-${unitId}`]) return;
+    const unit = detail.units.find((u) => u.id === unitId);
+    const ok = await confirm({
+      title: "Lepas Unit dari PO",
+      message: `Lepas ${unit?.model || "unit"} dari PO ini?`,
+      confirmLabel: "Lepas",
+      variant: "danger",
+    });
+    if (!ok) return;
+    setActionLoading((prev) => ({ ...prev, [`remove-${unitId}`]: true }));
     try {
       await purchasesAPI.removeUnit(purchase.id, unitId);
       notify("Unit dilepas dari PO.");
@@ -56,11 +72,20 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
       onRefresh();
     } catch (err) {
       notify(getApiErrorMessage(err, "Gagal melepas unit."), "error");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [`remove-${unitId}`]: false }));
     }
   };
 
   const handleMarkReceived = async () => {
-    if (!window.confirm("Tandai PO ini sebagai RECEIVED?")) return;
+    if (actionLoading.markReceived) return;
+    const ok = await confirm({
+      title: "Tandai Diterima",
+      message: `Tandai PO ${purchase.code} sebagai RECEIVED? Status tidak bisa diubah lagi.`,
+      confirmLabel: "Tandai Diterima",
+    });
+    if (!ok) return;
+    setActionLoading((prev) => ({ ...prev, markReceived: true }));
     try {
       await purchasesAPI.markReceived(purchase.id);
       notify("PO ditandai RECEIVED.");
@@ -68,15 +93,19 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
       onRefresh();
     } catch (err) {
       notify(getApiErrorMessage(err, "Gagal mark received."), "error");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, markReceived: false }));
     }
   };
 
   const handlePay = async () => {
+    if (actionLoading.pay) return;
     const amount = Number(payAmount);
     if (amount <= 0) {
       notify("Nominal pembayaran harus lebih dari 0.", "error");
       return;
     }
+    setActionLoading((prev) => ({ ...prev, pay: true }));
     try {
       await purchasesAPI.pay(purchase.id, {
         payment_method: payMethod,
@@ -91,6 +120,8 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
       onRefresh();
     } catch (err) {
       notify(getApiErrorMessage(err, "Gagal mencatat pembayaran."), "error");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, pay: false }));
     }
   };
 
@@ -230,6 +261,7 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
                     <button
                       type="button"
                       onClick={() => setShowPayForm(false)}
+                      disabled={actionLoading.pay}
                       className={secondary}
                     >
                       Batal
@@ -237,8 +269,10 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
                     <button
                       type="button"
                       onClick={handlePay}
-                      className={primary}
+                      disabled={actionLoading.pay}
+                      className={`${primary} inline-flex items-center gap-2`}
                     >
+                      {actionLoading.pay && <Loader2 size={16} className="animate-spin" />}
                       Simpan pembayaran
                     </button>
                   </div>
@@ -256,6 +290,7 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
                       value={addUnitId}
                       onChange={(e) => setAddUnitId(e.target.value)}
                       aria-label="Pilih unit"
+                      disabled={actionLoading.addUnit}
                       className={`${field} flex-1`}
                     >
                       <option value="">Pilih unit untuk ditambahkan</option>
@@ -268,10 +303,11 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
                     <button
                       type="button"
                       onClick={handleAddUnit}
-                      disabled={!addUnitId}
-                      className={`${secondary} shrink-0`}
+                      disabled={!addUnitId || actionLoading.addUnit}
+                      className={`${secondary} shrink-0 inline-flex items-center gap-2`}
                     >
-                      <Plus size={16} /> Tambah
+                      {actionLoading.addUnit ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
+                      Tambah
                     </button>
                   </div>
                 )}
@@ -309,11 +345,16 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
                           <button
                             type="button"
                             onClick={() => handleRemoveUnit(u.id)}
+                            disabled={actionLoading[`remove-${u.id}`]}
                             aria-label={`Lepas ${u.model}`}
                             title="Lepas unit"
-                            className={`rounded-lg p-2 text-red-500 ${hover}`}
+                            className={`rounded-lg p-2 text-red-500 ${hover} disabled:opacity-50`}
                           >
-                            <Trash2 size={16} />
+                            {actionLoading[`remove-${u.id}`] ? (
+                              <Loader2 size={16} className="animate-spin" />
+                            ) : (
+                              <Trash2 size={16} />
+                            )}
                           </button>
                         )}
                       </li>
@@ -337,16 +378,18 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
                 <button
                   type="button"
                   onClick={handleMarkReceived}
-                  className={canPay ? secondary : primary}
+                  disabled={actionLoading.markReceived}
+                  className={`${canPay ? secondary : primary} inline-flex items-center gap-2`}
                 >
-                  <Package size={16} /> Tandai diterima
+                  {actionLoading.markReceived ? <Loader2 size={16} className="animate-spin" /> : <Package size={16} />}
+                  Tandai diterima
                 </button>
               )}
               {canPay && !showPayForm && (
                 <button
                   type="button"
                   onClick={() => setShowPayForm(true)}
-                  className={primary}
+                  className={`${primary} inline-flex items-center gap-2`}
                 >
                   <CreditCard size={16} /> Bayar
                 </button>
@@ -355,6 +398,17 @@ export default function PurchaseDetailModal({ purchase, onClose, onRefresh }) {
           )}
         </footer>
       </div>
+      <ConfirmDialog
+        open={confirmState.open}
+        title={confirmState.title}
+        message={confirmState.message}
+        confirmLabel={confirmState.confirmLabel}
+        cancelLabel={confirmState.cancelLabel}
+        variant={confirmState.variant}
+        onConfirm={handleConfirm}
+        onCancel={handleCancel}
+        dark={dark}
+      />
     </div>
   );
 }

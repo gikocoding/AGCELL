@@ -1,4 +1,5 @@
-import { LogOut, X } from "lucide-react";
+import { useState } from "react";
+import { Loader2, LogOut, X } from "lucide-react";
 import AgCellLogo from "../ui/AgCellLogo.jsx";
 
 const GROUPS = [
@@ -22,6 +23,16 @@ export default function Sidebar({
   collapsed,
 }) {
   const hide = `whitespace-nowrap ${collapsed ? "lg:opacity-0" : ""}`;
+  const [loggingOut, setLoggingOut] = useState(false);
+  const onLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await handleLogout();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
   const line = dark ? "border-white/[0.07]" : "border-zinc-200";
   const muted = dark ? "text-zinc-500" : "text-zinc-500";
   const idle = dark
@@ -118,10 +129,15 @@ export default function Sidebar({
             type="button"
             aria-label="Keluar"
             title="Keluar"
-            onClick={handleLogout}
-            className={`p-2 rounded-lg hover:text-red-400 ${hide} ${muted}`}
+            onClick={onLogout}
+            disabled={loggingOut}
+            className={`p-2 rounded-lg hover:text-red-400 disabled:opacity-50 ${hide} ${muted}`}
           >
-            <LogOut size={16} />
+            {loggingOut ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <LogOut size={16} />
+            )}
           </button>
         </div>
       </aside>
