@@ -17,6 +17,7 @@ import {
 import { UserRole } from '@prisma/client';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { Audit } from '../audit/audit.decorator';
 import type { AuthUser } from '../../common/types/auth-user';
 import {
   BulkUpdateUnitsDto,

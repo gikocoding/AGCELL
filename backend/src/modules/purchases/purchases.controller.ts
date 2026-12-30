@@ -1,3 +1,5 @@
+import { Audit } from '../audit/audit.decorator';
+import { codeLabel } from '../audit/audit.labels';
 import {
   Body,
   Controller,
@@ -55,6 +57,7 @@ export class PurchasesController {
     return this.purchasesService.findOne(id, user);
   }
 
+  @Audit('CREATE_PURCHASE', codeLabel)
   @Post()
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -70,6 +73,7 @@ export class PurchasesController {
     return this.purchasesService.create(dto, user);
   }
 
+  @Audit('UPDATE_PURCHASE', codeLabel)
   @Patch(':id')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -85,6 +89,7 @@ export class PurchasesController {
     return this.purchasesService.update(id, dto, user);
   }
 
+  @Audit('DELETE_PURCHASE', codeLabel, 'purchase')
   @Delete(':id')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -98,6 +103,7 @@ export class PurchasesController {
     return this.purchasesService.delete(id, user);
   }
 
+  @Audit('PURCHASE_ADD_UNIT', codeLabel, 'purchase')
   @Post(':id/units')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -117,6 +123,7 @@ export class PurchasesController {
     return this.purchasesService.addUnit(purchaseId, dto, user);
   }
 
+  @Audit('PURCHASE_REMOVE_UNIT', codeLabel, 'purchase')
   @Delete(':id/units/:unitId')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -133,6 +140,7 @@ export class PurchasesController {
     return this.purchasesService.removeUnit(purchaseId, unitId, user);
   }
 
+  @Audit('PURCHASE_RECEIVED', codeLabel, 'purchase')
   @Patch(':id/receive')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -146,6 +154,7 @@ export class PurchasesController {
     return this.purchasesService.markReceived(id, user);
   }
 
+  @Audit('PURCHASE_PAID', codeLabel, 'purchase')
   @Patch(':id/pay')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({

@@ -1,5 +1,4 @@
 import { DEFAULT_PERMISSIONS, DB_KEY } from "../constants/index.js";
-import { addDaysIso } from "../lib/format.js";
 import {
   DEFAULT_PROFIT_SPLIT,
 } from "../lib/profitSplit.js";
@@ -19,15 +18,6 @@ const DEFAULT_SETTINGS = {
   reserveSafeThreshold: 17100000,
 };
 
-const defaultInstallments = () =>
-  Array.from({ length: 24 }, (_, i) => ({
-    month: i + 1,
-    due_date: addDaysIso("2027-01-05T00:00:00.000Z", i * 30),
-    amount: 5700000,
-    status: "Belum dibayar",
-    paid_at: null,
-  }));
-
 const read = (key) => {
   try {
     return JSON.parse(localStorage.getItem(key));
@@ -36,23 +26,14 @@ const read = (key) => {
   }
 };
 
-export function saveLocal({ installments, audit_logs }) {
-  try {
-    localStorage.setItem(
-      LOCAL_KEY,
-      JSON.stringify({ installments, audit_logs }),
-    );
-  } catch {}
-}
-
 export function buildInitialDatabase() {
   const saved = read(LOCAL_KEY) || read(DB_KEY) || {};
 
   return {
     settings: { ...DEFAULT_SETTINGS },
     permissions: { ...DEFAULT_PERMISSIONS },
-    installments: saved.installments || defaultInstallments(),
-    audit_logs: saved.audit_logs || [],
+    installments: [],
+    audit_logs: [],
     users: [],
     suppliers: [],
     customers: [],

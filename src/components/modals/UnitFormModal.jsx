@@ -63,7 +63,10 @@ export default function UnitFormModal({
   const [setor, setSetor] = useState(editingUnit?.official_setor || 6500000);
   const [post, setPost] = useState(editingUnit?.posting_price || 7000000);
   const [minP, setMinP] = useState(editingUnit?.minimum_price || 6200000);
-  const [bh] = useState(editingUnit?.battery_health ?? 95);
+  const [bh, setBh] = useState(editingUnit?.battery_health ?? 95);
+  const [condition, setCondition] = useState(
+    editingUnit?.condition || "Like New (99%)",
+  );
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -84,6 +87,8 @@ export default function UnitFormModal({
     setor,
     post,
     minP,
+    condition,
+    bh,
   ]);
   const [initialSnapshot] = useState(snapshot);
 
@@ -103,6 +108,8 @@ export default function UnitFormModal({
     setor: !(Number(setor) > 0),
     post: !(Number(post) > 0),
     minP: !(Number(minP) > 0),
+    condition: !condition.trim(),
+    bh: !(Number(bh) >= 1 && Number(bh) <= 100),
   };
   const hasError = Object.values(errors).some(Boolean);
   const mark = (key) =>
@@ -150,6 +157,7 @@ export default function UnitFormModal({
         posting_price: post,
         minimum_price: minP,
         battery_health: Number(bh),
+        condition: condition.trim(),
         condition: editingUnit?.condition || "Like New (99%)",
       });
     } finally {
@@ -274,6 +282,31 @@ export default function UnitFormModal({
               </option>
             ))}
           </select>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={labelCls}>Kondisi *</label>
+            <div className={`grid ${mark("condition")}`}>
+              <input
+                value={condition}
+                onChange={(e) => setCondition(e.target.value)}
+                className={`px-3 py-2 rounded-xl text-xs ${inputCls}`}
+              />
+            </div>
+          </div>
+          <div>
+            <label className={labelCls}>Battery Health (%) *</label>
+            <div className={`grid ${mark("bh")}`}>
+              <input
+                type="number"
+                min="1"
+                max="100"
+                value={bh}
+                onChange={(e) => setBh(e.target.value)}
+                className={`px-3 py-2 rounded-xl text-xs ${inputCls}`}
+              />
+            </div>
+          </div>
         </div>
         <div className={mark("imei")}>
           <ImeiInputWithCorrection

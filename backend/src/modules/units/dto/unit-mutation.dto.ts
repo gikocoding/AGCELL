@@ -292,6 +292,13 @@ export class UpdateUnitDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MinLength(15)
+  @MaxLength(15)
+  imei_1?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   @MaxLength(200)
   condition?: string;
 
@@ -386,7 +393,7 @@ export class UpdateUnitDto {
   @MaxLength(50)
   post_activation_badge?: string;
 
-  @ApiPropertyOptional({ description: 'Capital cost (Rupiah)' })
+  @ApiPropertyOptional({ description: "Capital cost (Rupiah)" })
   @IsOptional()
   @Type(() => Number)
   @IsInt()

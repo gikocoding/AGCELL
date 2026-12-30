@@ -1,3 +1,5 @@
+import { Audit } from '../audit/audit.decorator';
+import { saleLabel } from '../audit/audit.labels';
 import {
   Body,
   Controller,
@@ -51,6 +53,7 @@ export class SalesController {
     return this.salesService.findOne(id, user);
   }
 
+  @Audit('POS_SALE', saleLabel)
   @Post()
   @ApiOperation({
     summary: 'Create new sale',
@@ -68,6 +71,7 @@ export class SalesController {
     return this.salesService.create(dto, user);
   }
 
+  @Audit('VERIFY_SALE', saleLabel)
   @Patch(':id/verify')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -91,6 +95,7 @@ export class SalesController {
     return this.salesService.verify(id, dto, user);
   }
 
+  @Audit('CANCEL_SALE', saleLabel)
   @Patch(':id/cancel')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({

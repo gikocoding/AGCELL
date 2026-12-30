@@ -10,12 +10,20 @@ import {
 } from './constants/index.js';
 import { formatRp } from './lib/format.js';
 import { normalizeProfitSplit } from "./lib/profitSplit.js";
-import { analyzeImeiLuhn } from './lib/imei.js';
 import { isCoreTeamUser, isRegularSellerUser, isSimLockedStatus, requiresSimAndActivation } from './lib/unitRules.js';
 import { apiService } from './services/apiService.js';
-import { authAPI, unitsAPI, salesAPI, masterAPI, cashAPI, purchasesAPI } from './services/api.js';
+import {
+  authAPI,
+  auditAPI,
+  unitsAPI,
+  salesAPI,
+  masterAPI,
+  cashAPI,
+  purchasesAPI,
+  installmentsAPI,
+} from "./services/api.js";
 import { adaptBackendUser } from './lib/userMapper.js';
-import { buildInitialDatabase, saveLocal } from "./data/initialDatabase.js";
+import { buildInitialDatabase } from "./data/initialDatabase.js";
 import {
   unitFromBackend,
   unitToBackendPayload,
@@ -30,7 +38,9 @@ import {
   getApiErrorMessage,
   settingsFromBackend,
   VISIBILITY_LABEL_TO_ENUM,
-} from './lib/backendAdapters.js';
+  installmentFromBackend,
+  auditFromBackend,
+} from "./lib/backendAdapters.js";
 import { AppContext } from './context/AppContext.jsx';
 import CustomScrollbarStyles from './components/ui/CustomScrollbarStyles.jsx';
 import LoadingSpinner from "./components/ui/LoadingSpinner.jsx";
@@ -134,7 +144,6 @@ export default function App() {
       }
       if (!alive) return;
       const initial = buildInitialDatabase();
-      saveLocal(initial);
       try {
         localStorage.removeItem(DB_KEY);
         localStorage.removeItem(SESSION_KEY);
@@ -153,7 +162,6 @@ export default function App() {
     setDb(prev => {
       if (!prev) return prev;
       const next = typeof updater === 'function' ? updater(prev) : updater;
-      saveLocal(next);
       return next;
     });
   }, []);
@@ -177,6 +185,8 @@ export default function App() {
       accountsRes,
       txRes,
       settingsRes,
+      installmentsRes,
+      auditRes,
     ] = await Promise.all([
       unitsAPI.getAll({
         limit: 100,
@@ -202,6 +212,10 @@ export default function App() {
       elevated
         ? masterAPI.settings.get().catch(() => null)
         : Promise.resolve(null),
+      elevated
+        ? installmentsAPI.getAll().catch(() => null)
+        : Promise.resolve(null),
+      elevated ? auditAPI.getAll().catch(() => null) : Promise.resolve(null),
     ]);
     const units = (unitsRes.items || []).map(unitFromBackend);
     const sales = (salesRes.items || []).map(saleFromBackend);
@@ -225,6 +239,12 @@ export default function App() {
       ...(purchases ? { purchases } : {}),
       ...(accounts ? { cash_accounts: accounts } : {}),
       ...(transactions ? { cash_transactions: transactions } : {}),
+      ...(Array.isArray(installmentsRes)
+        ? { installments: installmentsRes.map(installmentFromBackend) }
+        : {}),
+      ...(Array.isArray(auditRes)
+        ? { audit_logs: auditRes.map(auditFromBackend) }
+        : {}),
       ...(settingsRes
         ? {
             settings: settingsFromBackend(settingsRes),
@@ -256,12 +276,12 @@ export default function App() {
    fetchInitialData();
  }, [fetchInitialData]);
 
-  const addAudit = useCallback((action, detail) => {
-    updateDb(prev => ({
-      ...prev,
-      audit_logs: [{ id: 'al_' + Date.now(), at: new Date().toISOString(), user: user?.username || 'sys', role: user?.role || '-', action, detail }, ...(prev.audit_logs || []).slice(0, 299)],
-    }));
-  }, [updateDb, user]);
+ const addAudit = useCallback(async () => {
+   if (user?.role !== "super_admin" && user?.role !== "admin") return;
+   const logs = await auditAPI.getAll().catch(() => null);
+   if (Array.isArray(logs))
+     updateDb((prev) => ({ ...prev, audit_logs: logs.map(auditFromBackend) }));
+ }, [updateDb, user]);
 
   // Strict RBAC-filtered units from apiService
   const roleUnits = useMemo(() => db ? apiService.getUnitsForUser(user, db.iphone_units, perms) : [], [db, user, perms]);
@@ -706,17 +726,32 @@ export default function App() {
     }
   };
 
-  const handleToggleInstallmentPaid = (inst) => {
-    if (!isSuperAdmin || !inst) return;
-    const markPaid = inst.status !== 'Sudah dibayar';
-    const nowIso = new Date().toISOString();
-    updateDb(prev => ({
-      ...prev,
-      installments: prev.installments.map(i => i.month === inst.month ? { ...i, status: markPaid ? 'Sudah dibayar' : 'Belum dibayar', paid_at: markPaid ? nowIso : null } : i),
-    }));
-    addAudit(markPaid ? 'INSTALLMENT_PAID' : 'INSTALLMENT_UNPAID', `Cicilan ke-${inst.month} ${formatRp(inst.amount)}`);
-    notify(markPaid ? `Cicilan ke-${inst.month} ditandai sudah dibayar.` : `Status cicilan ke-${inst.month} dikembalikan ke belum dibayar.`);
-  };
+ const handleToggleInstallmentPaid = async (inst) => {
+   if (!isSuperAdmin || !inst) return;
+   const markPaid = inst.status !== "Sudah dibayar";
+   try {
+     const updated = installmentFromBackend(
+       await installmentsAPI.setPaid(inst.month, markPaid),
+     );
+     updateDb((prev) => ({
+       ...prev,
+       installments: prev.installments.map((i) =>
+         i.month === updated.month ? updated : i,
+       ),
+     }));
+     addAudit(
+       markPaid ? "INSTALLMENT_PAID" : "INSTALLMENT_UNPAID",
+       `Cicilan ke-${inst.month} ${formatRp(inst.amount)}`,
+     );
+     notify(
+       markPaid
+         ? `Cicilan ke-${inst.month} ditandai sudah dibayar.`
+         : `Status cicilan ke-${inst.month} dikembalikan ke belum dibayar.`,
+     );
+   } catch (err) {
+     notify(getApiErrorMessage(err, "Gagal mengubah status cicilan."), "error");
+   }
+ };
 
   const handleSaveProfitSplit = async (split) => {
     if (!isSuperAdmin) return;

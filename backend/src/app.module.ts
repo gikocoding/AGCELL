@@ -16,6 +16,8 @@ import { PriceApprovalsModule } from './modules/price-approvals/price-approvals.
 import { ReportsModule } from './modules/reports/reports.module';
 import { MediaModule } from './modules/media/media.module';
 import { UnitsModule } from './modules/units/units.module';
+import { InstallmentsModule } from './modules/installments/installments.module';
+import { AuditModule } from './modules/audit/audit.modul';
 
 @Module({
   imports: [
@@ -39,6 +41,8 @@ import { UnitsModule } from './modules/units/units.module';
     PriceApprovalsModule,
     ReportsModule,
     MediaModule,
+    InstallmentsModule,
+    AuditModule
   ],
   providers: [
     // Order matters: authenticate first, then enforce @Roles.

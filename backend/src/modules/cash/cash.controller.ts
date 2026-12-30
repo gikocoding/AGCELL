@@ -1,3 +1,5 @@
+import { Audit } from '../audit/audit.decorator';
+import { nameLabel, cashLabel } from '../audit/audit.labels';
 import {
   Body,
   Controller,
@@ -67,6 +69,7 @@ export class CashController {
     return this.cashService.getAccount(id, user);
   }
 
+  @Audit('CREATE_CASH_ACCOUNT', nameLabel)
   @Post('accounts')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -83,6 +86,7 @@ export class CashController {
     return this.cashService.createAccount(dto, user);
   }
 
+  @Audit('UPDATE_CASH_ACCOUNT', nameLabel)
   @Patch('accounts/:id')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -99,6 +103,7 @@ export class CashController {
     return this.cashService.updateAccount(id, dto, user);
   }
 
+  @Audit('DELETE_CASH_ACCOUNT', nameLabel, 'cashAccount')
   @Delete('accounts/:id')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -134,6 +139,7 @@ export class CashController {
     return this.cashService.getTransaction(id, user);
   }
 
+  @Audit('CASH_TRANSACTION', cashLabel)
   @Post('transactions')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({

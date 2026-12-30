@@ -1,3 +1,5 @@
+import { Audit } from '../audit/audit.decorator';
+import { userLabel, nameLabel } from '../audit/audit.labels';
 import {
   Body,
   Controller,
@@ -52,6 +54,7 @@ export class MasterController {
     return this.masterService.findOneUser(id);
   }
 
+  @Audit('CREATE_SELLER', userLabel)
   @Post("users")
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -68,6 +71,7 @@ export class MasterController {
     return this.masterService.createUser(dto, user);
   }
 
+  @Audit('UPDATE_SELLER', userLabel)
   @Patch("users/:id")
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -84,6 +88,7 @@ export class MasterController {
     return this.masterService.updateUser(id, dto, user);
   }
 
+  @Audit('DELETE_SELLER', userLabel, 'user')
   @Delete("users/:id")
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -96,6 +101,7 @@ export class MasterController {
     return this.masterService.deleteUser(id, user);
   }
 
+  @Audit('CHANGE_SELLER_GROUP', userLabel, 'user')
   @Patch("users/:id/seller-group")
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({
@@ -130,6 +136,7 @@ export class MasterController {
     return this.masterService.findOneSupplier(id);
   }
 
+  @Audit('CREATE_SUPPLIER', nameLabel)
   @Post("suppliers")
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({ summary: "Create supplier (Super Admin only)" })
@@ -141,6 +148,7 @@ export class MasterController {
     return this.masterService.createSupplier(dto, user);
   }
 
+  @Audit('UPDATE_SUPPLIER', nameLabel)
   @Patch("suppliers/:id")
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({ summary: "Update supplier (Super Admin only)" })
@@ -154,6 +162,7 @@ export class MasterController {
     return this.masterService.updateSupplier(id, dto, user);
   }
 
+  @Audit('DELETE_SUPPLIER', nameLabel, 'supplier')
   @Delete("suppliers/:id")
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({ summary: "Delete supplier (Super Admin only)" })
@@ -176,6 +185,7 @@ export class MasterController {
     return this.masterService.findOneCustomer(id);
   }
 
+  @Audit('CREATE_CUSTOMER', nameLabel)
   @Post("customers")
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({ summary: "Create customer (Super Admin only)" })
@@ -187,6 +197,7 @@ export class MasterController {
     return this.masterService.createCustomer(dto, user);
   }
 
+  @Audit('UPDATE_CUSTOMER', nameLabel)
   @Patch("customers/:id")
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({ summary: "Update customer (Super Admin only)" })
@@ -200,6 +211,7 @@ export class MasterController {
     return this.masterService.updateCustomer(id, dto, user);
   }
 
+  @Audit('DELETE_CUSTOMER', nameLabel, 'customer')
   @Delete("customers/:id")
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({ summary: "Delete customer (Super Admin only)" })
@@ -269,6 +281,7 @@ export class MasterController {
     return this.masterService.getAppSetting();
   }
 
+  @Audit((_, req) => (req.body.profitSplit ? 'PROFIT_SPLIT_UPDATE' : 'SETTINGS_UPDATE'), (_, req) => JSON.stringify(req.body))
   @Patch("settings")
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({

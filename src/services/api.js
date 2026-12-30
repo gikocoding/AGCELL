@@ -405,6 +405,21 @@ export const mediaAPI = {
   },
 };
 
+export const installmentsAPI = {
+  getAll: async () => {
+    const response = await api.get("/installments");
+    return response.data;
+  },
+  setPaid: async (month, paid) => {
+    const response = await api.patch(`/installments/${month}`, { paid });
+    return response.data;
+  },
+};
+
+export const auditAPI = {
+  getAll: async () => (await api.get("/audit-logs")).data,
+};
+
 initializeAuth();
 
 export default api;

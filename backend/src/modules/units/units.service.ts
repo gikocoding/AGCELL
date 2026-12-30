@@ -4,7 +4,8 @@ import {
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
-} from '@nestjs/common';
+  BadRequestException,
+} from "@nestjs/common";
 import type { PhoneUnit, Prisma } from '@prisma/client';
 import { UnitCategory, UnitStatus, UnitVisibility, UserRole } from '@prisma/client';
 import type { AuthUser } from '../../common/types/auth-user';
@@ -312,6 +313,18 @@ export class UnitsService {
     if (dto.storage !== undefined) updateData.storage = dto.storage;
     if (dto.category !== undefined) updateData.category = dto.category;
     if (dto.region_code !== undefined) updateData.region_code = dto.region_code;
+        if (dto.imei_1 !== undefined && dto.imei_1 !== existing.imei_1) {
+          const duplicate = await this.prisma.phoneUnit.findFirst({
+            where: {
+              id: { not: id },
+              OR: [{ imei_1: dto.imei_1 }, { imei_2: dto.imei_1 }],
+            },
+          });
+          if (duplicate) {
+            throw new ConflictException("IMEI sudah terdaftar di unit lain.");
+          }
+          updateData.imei_1 = dto.imei_1;
+        }
     if (dto.condition !== undefined) updateData.condition = dto.condition;
     if (dto.battery_health !== undefined)
       updateData.battery_health = dto.battery_health;
